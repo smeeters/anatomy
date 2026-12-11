@@ -1,4 +1,4 @@
-/* Component Anatomy — interface « Lanterne » (charte commune des plugins). Polices embarquées (SIL OFL, voir fonts/). */
+/* The proof is in the padding — interface « Lanterne » (charte commune des plugins). Polices embarquées (SIL OFL, voir fonts/). */
 @font-face{font-family:"Atkinson Hyperlegible";font-weight:400;font-style:normal;font-display:swap;src:url(../fonts/atkinson-hyperlegible-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:"Atkinson Hyperlegible";font-weight:700;font-style:normal;font-display:swap;src:url(../fonts/atkinson-hyperlegible-latin-700-normal.woff2) format('woff2')}
 @font-face{font-family:"Jersey 10";font-weight:400;font-style:normal;font-display:swap;src:url(../fonts/jersey-10-latin-400-normal.woff2) format('woff2')}
@@ -131,3 +131,24 @@ html,body{min-width:380px}
 .chk input{accent-color:var(--lantern);margin:2px 0 0}
 .chk .sm{display:block;font-weight:400;font-size:12px}
 select.input,input.input{width:100%}
+
+/* v1.4 — étapes (Contenu · Format · Récapitulatif) */
+.menu{gap:6px;padding:10px 14px 0;overflow:visible}
+.menu button{flex:1;height:auto;padding:0 0 8px;border-radius:0;flex-direction:column;gap:2px;background:none!important;box-shadow:none!important;border-bottom:3px solid var(--line);color:var(--faint)}
+.menu button .stp{display:grid;place-items:center}
+.menu button:hover{color:var(--ink)}
+.menu button[aria-current=step]{color:var(--lantern);border-bottom-color:var(--lantern);padding:0 0 8px}
+.bar{padding:10px 14px}
+.bar .th{flex:none;width:38px;height:38px;border-radius:10px;background:var(--surface);color:var(--lantern);display:grid;place-items:center}
+.bar .sm{line-height:1.3}.bar .sm b{color:var(--ink);font-size:15px}
+.scard .si{color:var(--lantern);display:flex}
+.scard[aria-pressed=false] .si{color:var(--faint)}
+dl.sum{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px}
+dl.sum dt{color:var(--dim)}dl.sum dd{margin:0;text-align:right;font-weight:700}
+.row .seg{flex:1}
+.icb{flex:none;width:34px;height:34px;border:0;border-radius:10px;background:var(--raised);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.icb:hover{color:var(--lantern)}
+.foot{align-items:center}
+.btn.sq{flex:none;width:44px;padding:0}
+.btn.next{flex:none;padding:0 14px}
+.btn.go{flex:1}

@@ -1,4 +1,4 @@
-/* Component Anatomy — interface « Lanterne ». Communique avec plugin.js par messages. */
+/* The proof is in the padding — interface « Lanterne ». Communique avec plugin.js par messages. */
 'use strict';
 import CORE from './core.js';
 import { ic, LOGO } from './icons.js';
@@ -61,19 +61,19 @@ const DEFAULT_OPTS = {
 const S = { collapsed: false, view: 'output', sel: null, spec: null, themes: [], opts: structuredClone(DEFAULT_OPTS), fmt: null, busy: false };
 function saveOpts() { call('setSetting', { key: 'opts', value: JSON.stringify(S.opts) }).catch(() => {}); }
 
-const TOOLS = [['output', 'anatomy'], ['settings', 'draw'], ['data', 'data']];
-$('#menu').innerHTML = TOOLS.map(([k, icn]) => `<button data-go="${k}">${ic(icn, 's')}<span class="lbl"></span></button>`).join('');
-document.querySelector('.top').insertAdjacentHTML('beforeend', `<button id="b-collapse" class="collapse">${ic('collapse', 's')}</button>`);
+const TOOLS = [['output', 'edit_note'], ['settings', 'tune'], ['data', 'fact_check']];
+$('#menu').innerHTML = TOOLS.map(([k, icn]) => `<button data-go="${k}"><span class="stp">${ic(icn, 's')}</span><span class="lbl"></span></button>`).join('');
+document.querySelector('.top').insertAdjacentHTML('beforeend', `<button id="b-collapse" class="collapse">${ic('keyboard_double_arrow_up', 's')}</button>`);
 $('#b-collapse').onclick = () => setCollapsed(!S.collapsed);
 function setCollapsed(on) {
   S.collapsed = on; document.body.classList.toggle('mini', on);
-  const b = $('#b-collapse'); b.setAttribute('aria-pressed', on); b.title = t(on ? 'menu.expand' : 'menu.collapse');
+  const b = $('#b-collapse'); b.innerHTML = ic(on ? 'keyboard_double_arrow_down' : 'keyboard_double_arrow_up', 's'); b.setAttribute('aria-pressed', on); b.title = t(on ? 'menu.expand' : 'menu.collapse');
   call('collapse', { on }).catch(() => {});
 }
 $$('#menu [data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 function go(v) {
   S.view = v;
-  $$('#menu [data-go]').forEach(b => b.dataset.go === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $$('#menu [data-go]').forEach(b => b.dataset.go === v ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   $('#main').scrollTop = 0; render();
   if (v === 'data' && S.sel && S.sel.count && !S.spec && !S.loading) analyze();
@@ -96,63 +96,38 @@ function setOpt(k, v, reanalyze) { S.opts[k] = v; saveOpts(); if (reanalyze && S
 function render() { renderBar(); renderOutput(); renderSettings(); renderData(); renderFoot(); }
 
 function renderBar() {
-  const ready = !!(S.sel && S.sel.count);
   const s = S.sel;
-  const msg = s && s.count ? `<b>${esc(s.name)}</b> · ${esc(t('kind.' + s.kind))} · ${s.w} × ${s.h}` : esc(t('bar.empty'));
-  $('#bar').innerHTML = `<span class="sm trunc" title="${esc(s && s.name || '')}">${msg}</span>
-    <button class="btn${S.busy ? ' busy' : ''}" id="b-gen" ${ready && !S.busy ? '' : 'disabled'}>${ic(S.busy ? 'sync' : 'draw', 's')}${esc(S.busy ? t('gen.busy') : t('gen.button'))}</button>`;
-  $('#b-gen').onclick = async () => {
-    S.busy = true; renderBar();
-    try { const r = await call('generate', { opts: S.opts }, 180000); toast(t('gen.done', { n: r.elements })); }
-    catch (e) { toast('⚠ ' + trErr(e.message)); console.error(e); }
-    finally { S.busy = false; renderBar(); }
-  };
+  $('#bar').innerHTML = s && s.count
+    ? `<span class="th">${ic('account_tree', 's')}</span><span class="sm trunc" title="${esc(s.name)}"><b>${esc(s.name)}</b><br>${esc(t('kind.' + s.kind))} · ${s.w} × ${s.h}</span>`
+    : `<span class="sm">${esc(t('bar.empty'))}</span>`;
+}
+async function generate() {
+  if (S.busy || !(S.sel && S.sel.count)) return;
+  S.busy = true; renderFoot();
+  try { const r = await call('generate', { opts: S.opts }, 180000); toast(t('gen.done', { n: r.elements })); }
+  catch (e) { toast('⚠ ' + trErr(e.message)); console.error(e); }
+  finally { S.busy = false; renderFoot(); }
 }
 
-function preview() {
-  const sp = S.spec;
-  if (!(S.sel && S.sel.count)) return '';
-  if (S.loading) return `<div class="empty">${esc(t('spec.loading'))}</div>`;
-  if (!sp) return `<button class="btn ghost" id="b-prev">${esc(t('spec.previewBtn'))}</button>`;
-  if (sp.error) return `<div class="empty">${esc(sp.error)}</div>`;
-  return `<div class="card"><h2>${esc(t('spec.preview'))}</h2>
-    <div class="stats">
-      <div class="stat"><b>${sp.elements.length}</b>${esc(t('stat.elements'))}</div>
-      <div class="stat"><b>${sp.props.length}</b>${esc(t('stat.props'))}</div>
-      <div class="stat"><b>${sp.styling.filter(r => r.token).length}</b>${esc(t('stat.tokens'))}</div>
-      <div class="stat"><b>${sp.styling.filter(r => !r.token && !r.style).length}</b>${esc(t('stat.raw'))}</div>
-    </div>
-    ${sp.elements.length ? `<ul class="els">${sp.elements.map(e => `<li><button class="el" data-id="${e.id}" title="${esc(t('spec.selectLayer'))}"><span class="n">${e.n}</span><span><span class="nm" style="padding-left:${Math.max(0, e.depth - 1) * 12}px">${esc(e.name)}</span><br><span class="d">${esc([t('role.' + e.role), e.component, e.text && `“${e.text}”`].filter(Boolean).join(' · '))}</span></span></button></li>`).join('')}</ul>` : `<span class="sm">${esc(t('spec.noElements'))}</span>`}
-    ${sp.missing && sp.missing.length ? `<span class="sm">⚠ ${esc(t('spec.missingN', { n: sp.missing.length }))}</span>` : ''}
-  </div>`;
-}
-
+const SEC_IC = { anatomy: 'account_tree', props: 'tune', layout: 'space_dashboard', modes: 'contrast', foundations: 'token', data: 'data_object' };
 function renderOutput() {
   const v = $('#v-output'); const O = S.opts;
   const secs = ['anatomy', 'props', 'layout', 'modes', 'foundations', 'data'];
   v.innerHTML = `<div class="card"><h2>${esc(t('out.sections'))}</h2><span class="sm">${esc(t('out.sectionsSub'))}</span>
-      <div class="cards">${secs.map(k => `<button class="scard" data-sec="${k}" aria-pressed="${!!O.sections[k]}"><b>${esc(t('sec.' + k))}</b><span>${esc(t('secd.' + k))}</span></button>`).join('')}</div>
+      <div class="cards">${secs.map(k => `<button class="scard" data-sec="${k}" aria-pressed="${!!O.sections[k]}"><span class="si">${ic(SEC_IC[k], 's')}</span><b>${esc(t('sec.' + k))}</b><span>${esc(t('secd.' + k))}</span></button>`).join('')}</div>
       ${O.sections.modes ? (S.themes.length
         ? `<span class="sm">${esc(t('spec.modesPick'))}</span><div class="pills">${S.themes.map(th => `<button class="pill" data-theme="${th.id}" aria-pressed="${O.themes.includes(th.id)}">${esc((th.group ? th.group + ' / ' : '') + th.name)}</button>`).join('')}</div>`
         : `<span class="sm">${esc(t('spec.noThemes'))}</span>`) : ''}
     </div>
-    <div class="card"><h2>${esc(t('out.columns'))}</h2>
-      <div class="colsel">${[1, 2, 3, 4].map(n => `<button class="ccard" data-cols="${n}" aria-pressed="${O.columns === n}"><b>${n}</b><i>${'<s></s>'.repeat(n)}</i></button>`).join('')}</div>
-    </div>
-    <div class="card"><h2>${esc(t('out.more'))}</h2>
-      <label class="chk"><input type="checkbox" data-b="overwrite" ${O.overwrite ? 'checked' : ''}><span>${esc(t('opt.overwrite'))}</span></label>
+    <div class="card">
       <label class="chk"><input type="checkbox" data-b="hidden" data-re="1" ${O.hidden ? 'checked' : ''}><span>${esc(t('opt.hidden'))}</span></label>
-    </div>
-    ${preview()}`;
+    </div>`;
   v.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => {
     const k = b.dataset.sec; O.sections[k] = !O.sections[k]; saveOpts();
     if (k === 'modes' && O.sections.modes) call('themes').then(th => { S.themes = th || []; renderOutput(); }).catch(() => renderOutput()); else renderOutput();
   });
   v.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => { const id = b.dataset.theme; O.themes = O.themes.includes(id) ? O.themes.filter(x => x !== id) : [...O.themes, id]; saveOpts(); renderOutput(); });
-  v.querySelectorAll('[data-cols]').forEach(b => b.onclick = () => setOpt('columns', Number(b.dataset.cols)));
   bindInputs(v);
-  { const pb = v.querySelector('#b-prev'); if (pb) pb.onclick = analyze; }
-  v.querySelectorAll('.el').forEach(b => b.onclick = () => call('select', { id: b.dataset.id }).catch(() => {}));
 }
 
 function sel(k, values, re) {
@@ -164,7 +139,10 @@ const pat = (k) => `<input class="input" data-tx="${k}" data-re="1" placeholder=
 
 function renderSettings() {
   const v = $('#v-settings'); const O = S.opts;
-  v.innerHTML = `<span class="sm">${esc(t('set.intro'))}</span>
+  v.innerHTML = `<div class="card"><h2>${esc(t('out.board'))}</h2>
+      <div class="colsel">${[1, 2, 3, 4].map(n => `<button class="ccard" data-cols="${n}" aria-pressed="${O.columns === n}"><b>${n}</b><i>${'<s></s>'.repeat(n)}</i></button>`).join('')}</div>
+      <label class="chk"><input type="checkbox" data-b="overwrite" ${O.overwrite ? 'checked' : ''}><span>${esc(t('opt.overwrite'))}</span></label>
+    </div>
   <div class="card">
     <div class="grp"><h2>${esc(t('set.foundations'))}</h2><div class="fields">
       ${fld('tokenFormat', sel('tokenFormat', ['name', 'dtcg', 'css'], true))}
@@ -186,6 +164,7 @@ function renderSettings() {
       ${fld('metadata', sel('metadata', ['full', 'minimal']))}
     </div></div>
   </div>`;
+  v.querySelectorAll('[data-cols]').forEach(b => b.onclick = () => setOpt('columns', Number(b.dataset.cols)));
   bindInputs(v);
 }
 
@@ -203,13 +182,34 @@ function dataText() {
   if (f === 'md') return CORE.toMarkdown(sp, t, S.opts);
   return CORE.toYAML(CORE.toData(sp, S.opts)) + '\n';
 }
+function summaryRows() {
+  const O = S.opts;
+  const secs = Object.keys(O.sections).filter(k => O.sections[k]).map(k => t('sec.' + k)).join(', ') || t('sum.none');
+  return [
+    [t('sum.sections'), secs],
+    [t('opt.compare'), t('val.compare.' + O.compare)],
+    [t('opt.tokenFormat'), t('val.tokenFormat.' + O.tokenFormat)],
+    [t('opt.colorFormat'), t('val.colorFormat.' + O.colorFormat)],
+    [t('sum.board'), t('sum.cols', { n: O.columns }) + ' · ' + t(O.overwrite ? 'sum.replace' : 'sum.keep')],
+  ];
+}
 function renderData() {
-  const v = $('#v-data');
-  if (!(S.spec && !S.spec.error)) { v.innerHTML = `<div class="empty">${esc(S.loading ? t('spec.loading') : S.spec && S.spec.error ? S.spec.error : t('bar.empty'))}</div>`; return; }
-  v.innerHTML = `<span class="sm">${esc(t('data.hint'))}</span>
-    <div class="seg" role="group">${['yaml', 'json', 'md'].map(f => `<button data-f="${f}" aria-pressed="${dataFmt() === f}">${t('fmt.' + f)}</button>`).join('')}</div>
-    <pre class="code">${esc(dataText())}</pre>`;
+  const v = $('#v-data'); const sp = S.spec;
+  const rows = `<div class="card"><h2>${esc(t('sum.title'))}</h2><dl class="sum">${summaryRows().map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('')}</dl></div>`;
+  if (!(sp && !sp.error)) { v.innerHTML = rows + `<div class="empty">${esc(S.loading ? t('spec.loading') : sp && sp.error ? sp.error : t('bar.empty'))}</div>`; return; }
+  v.innerHTML = rows + `<div class="stats">
+      <div class="stat"><b>${sp.elements.length}</b>${esc(t('stat.elements'))}</div>
+      <div class="stat"><b>${sp.props.length}</b>${esc(t('stat.props'))}</div>
+      <div class="stat"><b>${sp.styling.filter(r => r.token).length}</b>${esc(t('stat.tokens'))}</div>
+      <div class="stat"><b>${sp.styling.filter(r => !r.token && !r.style).length}</b>${esc(t('stat.raw'))}</div>
+    </div>
+    <div class="card"><h2>${esc(t('rev.data'))}</h2><span class="sm">${esc(t('data.hint'))}</span>
+    <div class="row"><div class="seg" role="group">${['yaml', 'json', 'md'].map(f => `<button data-f="${f}" aria-pressed="${dataFmt() === f}">${t('fmt.' + f)}</button>`).join('')}</div>
+      <button class="icb" id="b-dl" title="${esc(t('data.download'))}" aria-label="${esc(t('data.download'))}">${ic('download', 's')}</button><button class="icb" id="b-copy" title="${esc(t('data.copy'))}" aria-label="${esc(t('data.copy'))}">${ic('content_copy', 's')}</button></div>
+    <pre class="code">${esc(dataText())}</pre></div>`;
   v.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.fmt = b.dataset.f; renderData(); });
+  $('#b-copy').onclick = async () => toast(await copyText(dataText()) ? t('data.copied') : t('err.COPY_FAILED'));
+  $('#b-dl').onclick = () => download(dataText());
 }
 
 function slug(s) { return String(s || 'component').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'component'; }
@@ -225,13 +225,15 @@ function download(txt) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: mime + ';charset=utf-8' }));
   a.download = `${slug(S.spec.name)}-spec.${f}`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
+const ORDER = ['output', 'settings', 'data'];
 function renderFoot() {
-  const f = $('#foot'); const ready = !!(S.spec && !S.spec.error);
-  f.hidden = S.view !== 'data';
-  if (f.hidden) return;
-  f.innerHTML = `<button class="btn ghost" id="b-dl" ${ready ? '' : 'disabled'}>${ic('download', 's')}${esc(t('data.download'))}</button><button class="btn" id="b-copy" ${ready ? '' : 'disabled'}>${ic('copy', 's')}${esc(t('data.copy'))}</button>`;
-  $('#b-copy').onclick = async () => toast(await copyText(dataText()) ? t('data.copied') : t('err.COPY_FAILED'));
-  $('#b-dl').onclick = () => download(dataText());
+  const f = $('#foot'); const i = ORDER.indexOf(S.view); const ready = !!(S.sel && S.sel.count);
+  f.innerHTML = `${i > 0 ? `<button class="btn ghost sq" id="b-back" title="${esc(t('nav.back'))}" aria-label="${esc(t('nav.back'))}">${ic('arrow_back', 's')}</button>` : ''}`
+    + `${i < ORDER.length - 1 ? `<button class="btn ghost next" id="b-next">${esc(t('nav.next'))}${ic('arrow_forward', 's')}</button>` : ''}`
+    + `<button class="btn go${S.busy ? ' busy' : ''}" id="b-gen" ${ready && !S.busy ? '' : 'disabled'}>${ic(S.busy ? 'sync' : 'play_arrow', 's')}${esc(S.busy ? t('gen.busy') : t('gen.button'))}</button>`;
+  const bk = $('#b-back'); if (bk) bk.onclick = () => go(ORDER[i - 1]);
+  const nx = $('#b-next'); if (nx) nx.onclick = () => go(ORDER[i + 1]);
+  $('#b-gen').onclick = generate;
 }
 
 // ================================================================ démarrage

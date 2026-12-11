@@ -1,4 +1,4 @@
-/* Component Anatomy — fonctions pures (aucun accès à l'API Penpot) : formatage, rôles,
+/* The proof is in the padding — fonctions pures (aucun accès à l'API Penpot) : formatage, rôles,
  * différences entre variantes, sérialisation YAML/JSON. Testées par test/core.test.js. */
 'use strict';
 
@@ -169,7 +169,7 @@ function layoutTree(elements) {
   return (byParent.get(0) || []).map(node);
 }
 
-/** Contrat de données (YAML/JSON) — structure inspirée de Spectacular, adaptée à Penpot. */
+/** Contrat de données (YAML/JSON) — structure adaptée à Penpot. */
 function toData(spec, o) {
   o = o || {};
   const K = x => caseKey(x, o.keyCase || 'camel');
@@ -198,7 +198,7 @@ function toData(spec, o) {
   out.invalidPropCombinations = spec.missing || [];
   if (full) out.metadata = {
     lastUpdated: (spec.meta && spec.meta.generatedAt) || null,
-    generator: { name: 'Component Anatomy', platform: 'penpot' },
+    generator: { name: 'The proof is in the padding', platform: 'penpot' },
     source: spec.meta ? { file: spec.meta.fileName, pageId: spec.meta.pageId, nodeId: spec.meta.nodeId, nodeType: spec.kind } : { nodeType: spec.kind },
     settings: { format: (o.fileFormat || 'yaml').toUpperCase(), keys: (o.keyCase || 'camel').toUpperCase(), tokens: (o.tokenFormat || 'name').toUpperCase(), color: (o.colorFormat || 'hex').toUpperCase(), variantDepth: o.compare === 'all' ? 'ALL' : 'SINGLE', collapsePrimitiveWrapper: o.collapse !== false, iconGlyphs: o.iconGlyphs !== false, invalidCombinations: o.invalidCombos !== false },
   };

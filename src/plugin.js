@@ -1,4 +1,4 @@
-/* Plugin sandbox — Component Anatomy for Penpot.
+/* Plugin sandbox — The proof is in the padding for Penpot.
  * Lit le composant sélectionné (anatomie, props/variantes, layout, styling) et dessine
  * la spec sur le canvas, à droite du composant. Construit en script autonome (iife). */
 'use strict';
@@ -10,7 +10,7 @@ function getSetting(k, d) { try { const v = penpot.localStorage.getItem(k); retu
 function setSetting(k, v) { try { penpot.localStorage.setItem(k, v); } catch (e) { /* noop */ } }
 initLang({ get: k => getSetting(k, null), set: setSetting });
 
-const PANEL_TITLE = { en: 'Component Anatomy', fr: 'Anatomie de composant' };
+const PANEL_TITLE = { en: 'The proof is in the padding', fr: 'The proof is in the padding' };
 penpot.ui.open(PANEL_TITLE[getSetting('lang', 'en')] || PANEL_TITLE.en, 'index.html', { width: 440, height: 760 });
 const FULL = { width: 440, height: 760 }, MINI = { width: 440, height: 56 };
 try { penpot.ui.resize(FULL.width, FULL.height); } catch (e) { /* noop */ }
@@ -420,7 +420,7 @@ function analyze(opts) {
 }
 
 // ================================================================ dessin sur le canvas
-// Rendu calqué sur l'exemple Spectacular : page blanche, grand titre, panneau gris avec l'artwork,
+// Rendu calqué sur le modèle fourni : page blanche, grand titre, panneau gris avec l'artwork,
 // repères orange qui rayonnent vers l'extérieur, liste des attributs à droite.
 const C = { paper: '#181C28', card: '#FFFFFF', ink: '#111111', dim: '#7A7A7A', line: '#E2E2E2', panel: '#F0F0F0', pin: '#E04F27', pad: '#16A34A', gap: '#2563EB' };
 const W = 1000, IN = 12, CARD_W = W + 2 * IN, M = 0, PANEL_MIN = 340, RADIUS = 24;

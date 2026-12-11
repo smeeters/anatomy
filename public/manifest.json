@@ -1,5 +1,5 @@
 {
-  "name": "Component Anatomy",
+  "name": "The proof is in the padding",
   "description": "Select a component, a variant set or a board and draw its full spec on the canvas: numbered anatomy, props and variant differences, layout and spacing, token modes, foundations, plus a YAML/JSON contract for AI. Available in English and French.",
   "version": 2,
   "code": "plugin.js",

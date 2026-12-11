@@ -1,6 +1,6 @@
-# Anatomie de composant
+# The proof is in the padding
 
-Plugin Penpot qui dessine la spec complète d'un composant sur le canvas, sur le modèle de Spectacular (ex-Specs) pour Figma. Disponible en français et en anglais ([read in English](README.en.md)).
+Plugin Penpot qui dessine la spec complète d'un composant sur le canvas. Disponible en français et en anglais ([read in English](README.en.md)).
 
 ## Installation
 
@@ -10,10 +10,11 @@ Plugin Penpot qui dessine la spec complète d'un composant sur le canvas, sur le
 ## Utilisation
 
 - [ ] Sélectionner un composant principal, une copie, un jeu de variantes ou un simple board
-- [ ] Onglet **Sortie** : choisir les sections et le nombre de colonnes
-- [ ] Cliquer sur **Générer** → la spec est dessinée à droite du composant
+- [ ] Étape **Contenu** : choisir les sections à décrire
+- [ ] Étape **Format** : colonnes, formats de tokens et de couleurs, réglages
+- [ ] Cliquer sur **Générer maintenant** (disponible à chaque étape) → la spec est dessinée à droite du composant
 - [ ] Bouton en haut à droite : réduit la fenêtre à sa première ligne
-- [ ] Onglet **Données** : copier le contrat YAML/JSON (pour un chat IA) ou le télécharger (YAML, JSON, Markdown)
+- [ ] Étape **Récapitulatif** : copier le contrat YAML/JSON (pour un chat IA) ou le télécharger (YAML, JSON, Markdown)
 
 ## Sections dessinées
 
@@ -36,7 +37,7 @@ Plugin Penpot qui dessine la spec complète d'un composant sur le canvas, sur le
 
 ## Limites connues
 
-- Pas d'équivalent Penpot pour les props booléennes, les slots et les bindings de Figma : seules les props de variantes sont documentées.
+- Pas d'équivalent Penpot pour les props booléennes, les slots et les bindings : seules les props de variantes sont documentées.
 - Modes : la capture bascule réellement les sets de tokens actifs le temps de l'export (visible furtivement en multi-utilisateur).
 - Police du bloc Données : Roboto Mono (Google Fonts) ; si elle n'est pas disponible sur l'instance, Penpot garde la police par défaut.
 - Au-delà de 40 éléments, l'anatomie est tronquée ; au-delà de 200 lignes, le tableau des fondations aussi.
@@ -50,4 +51,4 @@ Plugin Penpot qui dessine la spec complète d'un composant sur le canvas, sur le
 
 ## Version
 
-1.3.0 — format de manifeste `2`.
+1.4.0 — format de manifeste `2`.

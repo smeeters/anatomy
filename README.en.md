@@ -1,6 +1,6 @@
-# Component Anatomy
+# The proof is in the padding
 
-Penpot plugin that draws a component's full spec on the canvas, modelled on Spectacular (formerly Specs) for Figma. Available in English and French ([lire en français](README.md)).
+Penpot plugin that draws a component's full spec on the canvas. Available in English and French ([lire en français](README.md)).
 
 ## Install
 
@@ -10,9 +10,10 @@ Penpot plugin that draws a component's full spec on the canvas, modelled on Spec
 ## Use
 
 - [ ] Select a main component, a copy, a variant set or a plain board
-- [ ] **Output** tab: pick the sections and the number of columns
-- [ ] Click **Generate** → the spec is drawn to the right of the component
-- [ ] **Data** tab: copy the YAML/JSON contract (for an AI chat) or download it (YAML, JSON, Markdown)
+- [ ] **Content** step: pick the sections to describe
+- [ ] **Format** step: columns, token and colour formats, settings
+- [ ] Click **Generate now** (available at every step) → the spec is drawn to the right of the component
+- [ ] **Review** step: copy the YAML/JSON contract (for an AI chat) or download it (YAML, JSON, Markdown)
 
 ## Sections
 
@@ -33,4 +34,4 @@ Penpot plugin that draws a component's full spec on the canvas, modelled on Spec
 
 ## Version
 
-1.3.0 — manifest format `2`.
+1.4.0 — manifest format `2`.

@@ -8,13 +8,14 @@ export const DEFAULT_LANG = 'en';
 
 const DICT = {
   en: {
-    'app.title': 'Component Anatomy',
+    'app.title': 'The proof is in the padding',
     'nav.tools': 'Views',
     'menu.collapse': 'Collapse the window', 'menu.expand': 'Expand the window',
-    'menu.output': 'Output', 'menu.settings': 'Settings', 'menu.data': 'Data',
+    'menu.output': 'Content', 'menu.settings': 'Format', 'menu.data': 'Review',
+    'nav.next': 'Next', 'nav.back': 'Back', 'sum.title': 'Summary', 'sum.sections': 'Sections', 'sum.none': 'none', 'sum.board': 'Board', 'sum.replace': 'replaces the previous board', 'sum.keep': 'keeps the previous board', 'sum.cols': '{n} column(s)', 'out.board': 'Board', 'rev.data': 'Data contract',
     'lang.label': 'Language', 'lang.en.title': 'English', 'lang.fr.title': 'Français',
     'bar.empty': 'Select a component, a variant set or a board to generate its spec.',
-    'gen.button': 'Generate', 'gen.busy': 'Drawing…', 'gen.done': 'Spec drawn on the canvas · {n} elements',
+    'gen.button': 'Generate now', 'gen.busy': 'Drawing…', 'gen.done': 'Spec drawn on the canvas · {n} elements',
     'rpc.timeout': 'Penpot took too long to answer.',
 
     'out.sections': 'Sections', 'out.sectionsSub': 'Select the sections to draw on the canvas.',
@@ -31,7 +32,7 @@ const DICT = {
     'secd.data': 'YAML or JSON contract for AI/LLMs',
     'spec.modesPick': 'Token themes to capture:',
     'spec.noThemes': 'No token theme in this file.',
-    'spec.preview': 'Preview', 'spec.previewBtn': 'Preview the elements', 'spec.loading': 'Reading the component…',
+    'spec.loading': 'Reading the component…',
     'spec.noElements': 'No marked element (empty or unpainted layers).',
     'spec.selectLayer': 'Select this layer on the canvas',
     'spec.missingN': '{n} prop combinations have no variant',
@@ -84,13 +85,14 @@ const DICT = {
     'err.COPY_FAILED': 'Copy failed: use Download.',
   },
   fr: {
-    'app.title': 'Anatomie de composant',
+    'app.title': 'The proof is in the padding',
     'nav.tools': 'Vues',
     'menu.collapse': 'Réduire la fenêtre', 'menu.expand': 'Agrandir la fenêtre',
-    'menu.output': 'Sortie', 'menu.settings': 'Réglages', 'menu.data': 'Données',
+    'menu.output': 'Contenu', 'menu.settings': 'Format', 'menu.data': 'Récapitulatif',
+    'nav.next': 'Suivant', 'nav.back': 'Retour', 'sum.title': 'Résumé', 'sum.sections': 'Sections', 'sum.none': 'aucune', 'sum.board': 'Planche', 'sum.replace': 'remplace la planche précédente', 'sum.keep': 'garde la planche précédente', 'sum.cols': '{n} colonne(s)', 'out.board': 'Planche', 'rev.data': 'Contrat de données',
     'lang.label': 'Langue', 'lang.en.title': 'English', 'lang.fr.title': 'Français',
     'bar.empty': 'Sélectionne un composant, un jeu de variantes ou un board pour générer sa spec.',
-    'gen.button': 'Générer', 'gen.busy': 'Tracé en cours…', 'gen.done': 'Spec dessinée sur le canvas · {n} éléments',
+    'gen.button': 'Générer maintenant', 'gen.busy': 'Tracé en cours…', 'gen.done': 'Spec dessinée sur le canvas · {n} éléments',
     'rpc.timeout': 'Penpot a mis trop de temps à répondre.',
 
     'out.sections': 'Sections', 'out.sectionsSub': 'Choisis les sections à dessiner sur le canvas.',
@@ -107,7 +109,7 @@ const DICT = {
     'secd.data': 'Contrat YAML ou JSON pour les IA/LLM',
     'spec.modesPick': 'Thèmes de tokens à capturer :',
     'spec.noThemes': 'Aucun thème de tokens dans ce fichier.',
-    'spec.preview': 'Aperçu', 'spec.previewBtn': 'Aperçu des éléments', 'spec.loading': 'Lecture du composant…',
+    'spec.loading': 'Lecture du composant…',
     'spec.noElements': 'Aucun élément repéré (calques vides ou sans peinture).',
     'spec.selectLayer': 'Sélectionner ce calque sur le canvas',
     'spec.missingN': '{n} combinaisons de props n’ont pas de variante',

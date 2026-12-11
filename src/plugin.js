@@ -12,7 +12,8 @@ initLang({ get: k => getSetting(k, null), set: setSetting });
 
 const PANEL_TITLE = { en: 'Component Anatomy', fr: 'Anatomie de composant' };
 penpot.ui.open(PANEL_TITLE[getSetting('lang', 'en')] || PANEL_TITLE.en, 'index.html', { width: 440, height: 760 });
-const FULL = { width: 440, height: 760 }, MINI = { width: 440, height: 130 };
+const FULL = { width: 440, height: 760 }, MINI = { width: 440, height: 56 };
+try { penpot.ui.resize(FULL.width, FULL.height); } catch (e) { /* noop */ }
 const send = (type, payload) => penpot.ui.sendMessage({ type, payload });
 
 // ---------------------------------------------------------------- accès sûrs (certaines propriétés lèvent selon le type)
@@ -85,9 +86,10 @@ function paintOf(s) {
   const hasImage = Array.isArray(fills) && fills.some(f => f && f.fillImage);
   return { has: visibleFill || visibleStroke || (g(s, 'shadows', []) || []).length > 0, hasImage };
 }
+let BUDGET = 0;
 function subtreeInfo(s) {
-  let hasText = false, vectorOnly = true;
-  const visit = n => { const ty = g(n, 'type', ''); if (ty === 'text') hasText = true; if (!VECTOR.has(ty)) vectorOnly = false; kids(n).forEach(visit); };
+  let hasText = false, vectorOnly = true, seen = 0;
+  const visit = n => { if (++seen > 60 || --BUDGET < 0) return; const ty = g(n, 'type', ''); if (ty === 'text') hasText = true; if (!VECTOR.has(ty)) vectorOnly = false; kids(n).forEach(visit); };
   kids(s).forEach(visit);
   if (!kids(s).length && g(s, 'type', '') !== 'path' && g(s, 'type', '') !== 'svg-raw') vectorOnly = false;
   return { hasText, vectorOnly };
@@ -228,7 +230,9 @@ function describeSelection() {
 // ---------------------------------------------------------------- analyse complète
 function snapshot(root) {
   const out = {};
+  let count = 0;
   const visit = (n, path) => {
+    if (++count > 250) return;
     const fills = g(n, 'fills', []);
     const f0 = Array.isArray(fills) && fills.find(f => f && f.fillColor);
     const s0 = (g(n, 'strokes', []) || []).find(st => st && st.strokeWidth > 0);
@@ -331,7 +335,10 @@ function analyze(opts) {
   const maps = { ...libraryMaps(), tokens: tokenValues(), colorFormat: opts.colorFormat };
   const elements = [], layout = [], styling = [], subs = new Map(), assets = new Map();
 
+  BUDGET = 4000;
+  let visited = 0;
   const visit = (node, depth, layoutDepth, parentN) => {
+    if (++visited > 600) return;
     let info = nodeInfo(node, root, opts);
     if (info.hidden && !opts.hidden && !info.isRoot) return;
     // conteneur « enveloppe » sans peinture ni layout, avec un seul enfant : on le traverse
@@ -826,5 +833,5 @@ let selTimer = null;
 penpot.on('selectionchange', () => {
   const run = () => { try { send('selection', describeSelection()); } catch (e) { /* noop */ } };
   if (typeof setTimeout !== 'function') return run();
-  clearTimeout(selTimer); selTimer = setTimeout(run, 150);
+  clearTimeout(selTimer); selTimer = setTimeout(run, 300);
 });

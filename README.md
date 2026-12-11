@@ -12,7 +12,7 @@ Plugin Penpot qui dessine la spec complète d'un composant sur le canvas, sur le
 - [ ] Sélectionner un composant principal, une copie, un jeu de variantes ou un simple board
 - [ ] Onglet **Sortie** : choisir les sections et le nombre de colonnes
 - [ ] Cliquer sur **Générer** → la spec est dessinée à droite du composant
-- [ ] Bouton à droite du menu : réduit la fenêtre (il ne reste que le bouton Générer)
+- [ ] Bouton en haut à droite : réduit la fenêtre à sa première ligne
 - [ ] Onglet **Données** : copier le contrat YAML/JSON (pour un chat IA) ou le télécharger (YAML, JSON, Markdown)
 
 ## Sections dessinées
@@ -50,4 +50,4 @@ Plugin Penpot qui dessine la spec complète d'un composant sur le canvas, sur le
 
 ## Version
 
-1.1.0 — format de manifeste `2`.
+1.2.0 — format de manifeste `2`.

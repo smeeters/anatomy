@@ -63,37 +63,40 @@ function saveOpts() { call('setSetting', { key: 'opts', value: JSON.stringify(S.
 
 const TOOLS = [['output', 'anatomy'], ['settings', 'draw'], ['data', 'data']];
 $('#menu').innerHTML = TOOLS.map(([k, icn]) => `<button data-go="${k}">${ic(icn, 's')}<span class="lbl"></span></button>`).join('');
-$('#menu').insertAdjacentHTML('beforeend', `<button id="b-collapse" class="push">${ic('collapse', 's')}</button>`);
+document.querySelector('.top').insertAdjacentHTML('beforeend', `<button id="b-collapse" class="collapse">${ic('collapse', 's')}</button>`);
 $('#b-collapse').onclick = () => setCollapsed(!S.collapsed);
 function setCollapsed(on) {
   S.collapsed = on; document.body.classList.toggle('mini', on);
   const b = $('#b-collapse'); b.setAttribute('aria-pressed', on); b.title = t(on ? 'menu.expand' : 'menu.collapse');
   call('collapse', { on }).catch(() => {});
 }
-$$('#menu [data-go]').forEach(b => b.onclick = () => { if (S.collapsed) setCollapsed(false); go(b.dataset.go); });
+$$('#menu [data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 function go(v) {
   S.view = v;
   $$('#menu [data-go]').forEach(b => b.dataset.go === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   $('#main').scrollTop = 0; render();
+  if (v === 'data' && S.sel && S.sel.count && !S.spec && !S.loading) analyze();
 }
 
 // ================================================================ analyse
 let anTimer = null, anSeq = 0;
-function onSelection(sel) { S.sel = sel; S.spec = null; render(); clearTimeout(anTimer); anTimer = setTimeout(analyze, 200); }
+function onSelection(sel) { S.sel = sel; S.spec = null; S.loading = false; render(); }
 async function analyze() {
   if (!(S.sel && S.sel.count)) { render(); return; }
   const seq = ++anSeq;
-  try { const spec = await call('analyze', { opts: S.opts }); if (seq === anSeq) { S.spec = spec; render(); } }
-  catch (e) { if (seq === anSeq) { S.spec = { error: trErr(e.message) }; render(); } }
+  S.loading = true; render();
+  await new Promise(r => setTimeout(r, 30));
+  try { const spec = await call('analyze', { opts: S.opts }, 90000); if (seq === anSeq) { S.spec = spec; S.loading = false; render(); } }
+  catch (e) { if (seq === anSeq) { S.spec = { error: trErr(e.message) }; S.loading = false; render(); } }
 }
-function setOpt(k, v, reanalyze) { S.opts[k] = v; saveOpts(); if (reanalyze) analyze(); else render(); }
+function setOpt(k, v, reanalyze) { S.opts[k] = v; saveOpts(); if (reanalyze && S.spec) { S.spec = null; if (S.view === 'data') analyze(); else render(); } else render(); }
 
 // ================================================================ rendu
 function render() { renderBar(); renderOutput(); renderSettings(); renderData(); renderFoot(); }
 
 function renderBar() {
-  const ready = !!(S.spec && !S.spec.error);
+  const ready = !!(S.sel && S.sel.count);
   const s = S.sel;
   const msg = s && s.count ? `<b>${esc(s.name)}</b> · ${esc(t('kind.' + s.kind))} · ${s.w} × ${s.h}` : esc(t('bar.empty'));
   $('#bar').innerHTML = `<span class="sm trunc" title="${esc(s && s.name || '')}">${msg}</span>
@@ -109,7 +112,8 @@ function renderBar() {
 function preview() {
   const sp = S.spec;
   if (!(S.sel && S.sel.count)) return '';
-  if (!sp) return `<div class="empty">${esc(t('spec.loading'))}</div>`;
+  if (S.loading) return `<div class="empty">${esc(t('spec.loading'))}</div>`;
+  if (!sp) return `<button class="btn ghost" id="b-prev">${esc(t('spec.previewBtn'))}</button>`;
   if (sp.error) return `<div class="empty">${esc(sp.error)}</div>`;
   return `<div class="card"><h2>${esc(t('spec.preview'))}</h2>
     <div class="stats">
@@ -147,6 +151,7 @@ function renderOutput() {
   v.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => { const id = b.dataset.theme; O.themes = O.themes.includes(id) ? O.themes.filter(x => x !== id) : [...O.themes, id]; saveOpts(); renderOutput(); });
   v.querySelectorAll('[data-cols]').forEach(b => b.onclick = () => setOpt('columns', Number(b.dataset.cols)));
   bindInputs(v);
+  { const pb = v.querySelector('#b-prev'); if (pb) pb.onclick = analyze; }
   v.querySelectorAll('.el').forEach(b => b.onclick = () => call('select', { id: b.dataset.id }).catch(() => {}));
 }
 
@@ -200,7 +205,7 @@ function dataText() {
 }
 function renderData() {
   const v = $('#v-data');
-  if (!(S.spec && !S.spec.error)) { v.innerHTML = `<div class="empty">${esc(t('bar.empty'))}</div>`; return; }
+  if (!(S.spec && !S.spec.error)) { v.innerHTML = `<div class="empty">${esc(S.loading ? t('spec.loading') : S.spec && S.spec.error ? S.spec.error : t('bar.empty'))}</div>`; return; }
   v.innerHTML = `<span class="sm">${esc(t('data.hint'))}</span>
     <div class="seg" role="group">${['yaml', 'json', 'md'].map(f => `<button data-f="${f}" aria-pressed="${dataFmt() === f}">${t('fmt.' + f)}</button>`).join('')}</div>
     <pre class="code">${esc(dataText())}</pre>`;

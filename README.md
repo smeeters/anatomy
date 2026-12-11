@@ -1,6 +1,6 @@
 # Anatomie de composant
 
-Plugin Penpot qui dessine la spec complète d'un composant sur le canvas, sur le modèle de Spectacular (ex-Specs) pour Figma. Disponible en français et en anglais ([read in English](README.en.md)).
+Plugin Penpot qui dessine la spec complète d'un composant sur le canva. Disponible en français et en anglais ([read in English](README.en.md)).
 
 ## Installation
 

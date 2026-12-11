@@ -48,13 +48,24 @@ function libraryMaps() {
   });
   return { colors };
 }
+/** Valeur lisible d'un token composite (ombre, typographie…). */
+function tokenValueStr(v) {
+  if (v == null) return '';
+  if (Array.isArray(v)) return v.map(tokenValueStr).join(', ');
+  if (typeof v === 'object') {
+    if ('offsetX' in v || 'blur' in v) return `${v.inset ? 'inset ' : ''}${v.offsetX ?? 0} ${v.offsetY ?? 0} ${v.blur ?? 0} ${v.spread ?? 0} ${v.color ?? ''}`.trim();
+    return Object.keys(v).map(k => `${k} ${tokenValueStr(v[k])}`).join(' · ');
+  }
+  return String(v);
+}
 function tokenValues() {
   const out = new Map();
   try {
     const cat = penpot.library.local.tokens;
     (cat.sets || []).filter(s => s.active).forEach(set => (set.tokens || []).forEach(tk => {
-      const v = g(tk, 'resolvedValueString', null) ?? g(tk, 'value', '');
-      out.set(tk.name, { value: typeof v === 'object' ? JSON.stringify(v) : String(v), type: g(tk, 'type', null) });
+      let v = g(tk, 'resolvedValueString', null);
+      if (v == null || /\[object Object\]/.test(String(v))) v = tokenValueStr(g(tk, 'resolvedValue', null) ?? g(tk, 'value', ''));
+      out.set(tk.name, { value: String(v), type: g(tk, 'type', null) });
     }));
   } catch (e) { /* tokens indisponibles */ }
   return out;
@@ -405,12 +416,18 @@ function analyze(opts) {
 // repères orange qui rayonnent vers l'extérieur, liste des attributs à droite.
 const C = { paper: '#FFFFFF', ink: '#111111', dim: '#8A8A8A', line: '#E6E6E6', panel: '#F2F2F2', pin: '#C2410C', pad: '#16A34A', gap: '#2563EB' };
 const W = 1100, M = 0, PANEL_MIN = 340, LIST_X = 400;
+/** Ajoute un calque au premier plan de son parent (Penpot insère sinon sous les calques existants). */
+function put(parent, shape) {
+  parent.appendChild(shape);
+  if (tryCall(shape, 'bringToFront') === null && typeof shape.setParentIndex === 'function') { try { shape.setParentIndex(kids(parent).length - 1); } catch (e) { /* noop */ } }
+  return shape;
+}
 
 function text(parent, str, x, y, o) {
   o = o || {};
   const tx = penpot.createText(String(str == null || str === '' ? ' ' : str));
   if (!tx) return null;
-  parent.appendChild(tx);
+  put(parent, tx);
   if (o.mono) { try { tx.fontId = 'gfont-roboto-mono'; tx.fontFamily = 'Roboto Mono'; tx.fontVariantId = 'regular'; } catch (e) { /* police par défaut */ } }
   try { tx.fontSize = String(o.size || 14); } catch (e) { /* noop */ }
   try { tx.fontWeight = String(o.weight || '400'); } catch (e) { /* noop */ }
@@ -427,7 +444,7 @@ function text(parent, str, x, y, o) {
 function rect(parent, x, y, w, h, fill, o) {
   o = o || {};
   const r = penpot.createRectangle();
-  parent.appendChild(r);
+  put(parent, r);
   r.resize(Math.max(0.01, w), Math.max(0.01, h)); r.x = x; r.y = y;
   r.fills = fill ? [{ fillColor: fill, fillOpacity: o.opacity == null ? 1 : o.opacity }] : [];
   if (o.radius) r.borderRadius = o.radius;
@@ -439,26 +456,32 @@ function line(parent, pts, color) {
   const p = penpot.createPath(); if (!p) return null;
   const d = pts.map((pt, i) => `${i ? 'L' : 'M'}${CORE.round(pt[0])} ${CORE.round(pt[1])}`).join(' ');
   try { p.content = d; } catch (e) { try { p.d = d; } catch (e2) { /* noop */ } }
-  parent.appendChild(p);
+  put(parent, p);
   p.fills = [];
   p.strokes = [{ strokeColor: color || C.pin, strokeOpacity: 1, strokeWidth: 1, strokeAlignment: 'center', strokeStyle: 'solid' }];
   p.name = 'line';
   return p;
 }
+/** Repère numéroté : un board rond (le remplissage fait le disque), le numéro au-dessus. */
+function chip(parent, label, x, y, w, h, color, radius, size, name) {
+  const bd = penpot.createBoard();
+  put(parent, bd);
+  bd.resize(w, h); bd.x = x; bd.y = y;
+  bd.fills = [{ fillColor: color, fillOpacity: 1 }];
+  bd.borderRadius = radius;
+  try { bd.clipContent = false; } catch (e) { /* noop */ }
+  bd.name = name;
+  const tx = text(bd, label, x, y + (h - size * 1.25) / 2, { size, weight: '700', color: '#FFFFFF', w, align: 'center', name: 'label' });
+  if (tx) { try { tx.verticalAlign = 'center'; } catch (e) { /* noop */ } }
+  return bd;
+}
 function pin(parent, n, cx, cy, r) {
-  r = r || 9;
-  const e = penpot.createEllipse(); parent.appendChild(e);
-  e.resize(r * 2, r * 2); e.x = cx - r; e.y = cy - r;
-  e.fills = [{ fillColor: C.pin, fillOpacity: 1 }]; e.name = `pin ${n}`;
-  const tx = text(parent, n, cx - r, cy - r + (r > 9 ? 3 : 2), { size: r > 9 ? 11 : 9, weight: '700', color: '#FFFFFF', w: r * 2, align: 'center' });
-  const grp = tx ? penpot.group([e, tx]) : null; if (grp) grp.name = `Marker ${n}`;
-  return grp || e;
+  r = r || 10;
+  return chip(parent, n, cx - r, cy - r, r * 2, r * 2, C.pin, r, r > 9 ? 11 : 9, `Marker ${n}`);
 }
 function badge(parent, label, cx, cy, color) {
   const w = Math.max(16, String(label).length * 6 + 8);
-  const r = rect(parent, cx - w / 2, cy - 7, w, 14, color, { radius: 3 });
-  const tx = text(parent, label, cx - w / 2, cy - 6, { size: 9, weight: '700', color: '#FFFFFF', w, align: 'center' });
-  const grp = tx ? penpot.group([r, tx]) : null; if (grp) grp.name = `${label}`;
+  return chip(parent, label, cx - w / 2, cy - 7, w, 14, color, 3, 9, `${label}`);
 }
 const estH = (str, size, w) => Math.max(1, Math.ceil(String(str).length * size * 0.52 / w)) * size * 1.35;
 const GLYPH = { container: '⌗', text: 'T', instance: '◇', subcomponent: '◈', icon: '✦', image: '▣', shape: '▭' };
@@ -479,7 +502,7 @@ function panelWith(board, x, y, shape, pad) {
   const b = box(shape);
   const pw = Math.max(PANEL_MIN, b.w + 2 * pad), ph = Math.max(200, b.h + 2 * pad);
   rect(board, x, y, pw, ph, C.panel, { name: 'panel' });
-  board.appendChild(shape);
+  put(board, shape);
   const ax = CORE.round(x + (pw - b.w) / 2), ay = CORE.round(y + (ph - b.h) / 2);
   shape.x = ax; shape.y = ay;
   return { x, y, w: pw, h: ph, ax, ay, aw: b.w, ah: b.h };
@@ -597,7 +620,7 @@ function drawLayout(board, spec, root, y, opts) {
       if (row && B.x - (A.x + A.w) > 0.5) { const gx = P.ax + (A.x + A.w - rb.x), gw = B.x - (A.x + A.w); tint(gx, oy + pt, gw, b.h - pt - pb, C.gap, `gap ${CORE.round(gw)}`); badge(board, CORE.round(gw), gx + gw / 2, oy - 14, C.gap); }
       if (!row && B.y - (A.y + A.h) > 0.5) { const gy = P.ay + (A.y + A.h - rb.y), gh = B.y - (A.y + A.h); tint(ox + ps, gy, b.w - ps - pe, gh, C.gap, `gap ${CORE.round(gh)}`); badge(board, CORE.round(gh), ox - 16, gy + gh / 2, C.gap); }
     }
-    if (over.length) { const gp = penpot.group(over); if (gp) gp.name = `Spacing · ${e.name}`; }
+    // pas de groupe : penpot.group() réordonne les calques et masquerait les pastilles
   });
   // cotes de la racine
   line(board, [[P.ax, P.ay - 26], [P.ax + P.aw, P.ay - 26]], C.gap);
@@ -752,7 +775,7 @@ async function generate(opts) {
   const section = async (name, fn) => {
     let c = 0; for (let i = 1; i < cols; i++) if (colH[i] < colH[c]) c = i;
     const sb = penpot.createBoard();
-    outer.appendChild(sb);
+    put(outer, sb);
     sb.name = name; sb.x = outer.x + PADO + c * (W + GAP); sb.y = colH[c];
     sb.resize(W, 200); sb.fills = [];
     try { sb.clipContent = false; } catch (e) { /* noop */ }

@@ -422,8 +422,10 @@ function analyze(opts) {
 // ================================================================ dessin sur le canvas
 // Rendu calqué sur l'exemple Spectacular : page blanche, grand titre, panneau gris avec l'artwork,
 // repères orange qui rayonnent vers l'extérieur, liste des attributs à droite.
-const C = { paper: '#FFFFFF', ink: '#111111', dim: '#8A8A8A', line: '#E6E6E6', panel: '#F2F2F2', pin: '#C2410C', pad: '#16A34A', gap: '#2563EB' };
-const W = 1100, M = 0, PANEL_MIN = 340, LIST_X = 400;
+const C = { paper: '#181C28', card: '#FFFFFF', ink: '#111111', dim: '#7A7A7A', line: '#E2E2E2', panel: '#F0F0F0', pin: '#E04F27', pad: '#16A34A', gap: '#2563EB' };
+const W = 1000, IN = 12, CARD_W = W + 2 * IN, M = 0, PANEL_MIN = 340, RADIUS = 24;
+/** Fond gris arrondi placé derrière le contenu d'une liste. */
+function listPanel(board, x, y, w, h) { const r = rect(board, x, y, w, Math.max(40, h), C.panel, { radius: RADIUS, name: 'panel list' }); tryCall(r, 'sendToBack'); return r; }
 /** Ajoute un calque au premier plan de son parent (Penpot insère sinon sous les calques existants). */
 function put(parent, shape) {
   parent.appendChild(shape);
@@ -509,15 +511,16 @@ function panelWith(board, x, y, shape, pad) {
   pad = pad || 80;
   const b = box(shape);
   const pw = Math.max(PANEL_MIN, b.w + 2 * pad), ph = Math.max(200, b.h + 2 * pad);
-  rect(board, x, y, pw, ph, C.panel, { name: 'panel' });
+  rect(board, x, y, pw, ph, C.panel, { radius: RADIUS, name: 'panel' });
   put(board, shape);
   const ax = CORE.round(x + (pw - b.w) / 2), ay = CORE.round(y + (ph - b.h) / 2);
   shape.x = ax; shape.y = ay;
   return { x, y, w: pw, h: ph, ax, ay, aw: b.w, ah: b.h };
 }
 function sectionTitle(board, y, title) {
-  text(board, title, board.x, y, { size: 36, weight: '700', name: title });
-  return y + 72;
+  rect(board, board.x, y, W, 66, C.panel, { radius: 20, name: 'title bar' });
+  text(board, title, board.x + 16, y + 11, { size: 32, weight: '700', name: title });
+  return y + 66 + 24;
 }
 /** Liste « Label: valeur » d'attributs ; renvoie le y final. */
 function attrList(board, x, y, styles, opts, w) {
@@ -567,8 +570,8 @@ function drawAnatomy(board, spec, root, y, opts) {
   };
   Object.keys(sides).forEach(k => lay(sides[k], k));
   // liste des éléments
-  const lx = board.x + Math.max(LIST_X, P.w + 48), lw = W - (lx - board.x);
-  let ly = y + 2;
+  const lx = board.x + P.w + 32 + 20, lw = Math.min(W - (P.w + 32), 460) - 40;
+  let ly = y + 20;
   spec.elements.forEach(e => {
     pin(board, e.n, lx + 9, ly + 9);
     text(board, GLYPH[e.role] || '▭', lx + 26, ly + 1, { size: 12, color: C.dim });
@@ -579,7 +582,8 @@ function drawAnatomy(board, spec, root, y, opts) {
     if (e.variant && Object.keys(e.variant).length) extra.variant = Object.entries(e.variant).map(([k, v]) => `${k}=${v}`).join(', ');
     ly = attrList(board, lx + 26, ly, { ...extra, ...e.styles }, opts, lw - 26) + 18;
   });
-  return Math.max(P.y + P.h, ly) + 80;
+  listPanel(board, lx - 20, y, lw + 40, ly - y);
+  return Math.max(P.y + P.h, ly) + 24;
 }
 
 function containerLines(st, opts) {
@@ -636,8 +640,8 @@ function drawLayout(board, spec, root, y, opts) {
   line(board, [[P.ax - 26, P.ay], [P.ax - 26, P.ay + P.ah]], C.gap);
   badge(board, CORE.round(P.ah), P.ax - 26, P.ay + P.ah / 2, C.gap);
 
-  const lx = board.x + Math.max(LIST_X, P.w + 48), lw = W - (lx - board.x);
-  let ly = y + 2;
+  const lx = board.x + P.w + 32 + 20, lw = Math.min(W - (P.w + 32), 460) - 40;
+  let ly = y + 20;
   const list = flexEls.length ? flexEls : spec.elements.slice(0, 1);
   list.forEach(e => {
     text(board, GLYPH[e.role] || '⌗', lx, ly + 1, { size: 12, color: C.dim });
@@ -646,13 +650,14 @@ function drawLayout(board, spec, root, y, opts) {
     const lines = flexEls.length ? containerLines(e.styles, opts) : { width: e.styles.width, height: e.styles.height, layout: t('layout.none') };
     ly = attrList(board, lx, ly, lines, opts, lw) + 18;
   });
-  return Math.max(P.y + P.h, ly) + 80;
+  listPanel(board, lx - 20, y, lw + 40, ly - y);
+  return Math.max(P.y + P.h, ly) + 24;
 }
 
 function drawProps(board, spec, root, y, opts) {
   if (!spec.props.length) return y;
   y = sectionTitle(board, y, t('sec.props'));
-  const lw = W - LIST_X;
+  const lw = W - 400;
   // tableau des props
   spec.props.forEach(p => {
     const str = `${p.name}: ${p.values.join(' · ')}  —  ${t('col.default')} ${p.default ?? '—'}`;
@@ -667,15 +672,16 @@ function drawProps(board, spec, root, y, opts) {
     const inst = r.id ? instanceOfVariant(r.id) : null; if (!inst) return;
     inst.name = `Exhibit · ${r.title}`;
     const P = panelWith(board, board.x, y, inst, 48);
-    const lx = board.x + Math.max(LIST_X, P.w + 48), w = W - (lx - board.x);
-    let ly = y + 2;
+    const lx = board.x + P.w + 32 + 20, w = Math.min(W - (P.w + 32), 460) - 40;
+    let ly = y + 20;
     text(board, r.title, lx, ly, { size: 14, weight: '700', w }); ly += 26;
     if (r.changes) {
       const list = r.changes.length ? r.changes.slice(0, 14).map(c => `${c.element} · ${CORE.humanize(c.property)}: ${c.from} → ${c.to}`) : [t('props.noChange')];
       if (r.changes.length > 14) list.push(t('draw.truncated', { n: r.changes.length - 14 }));
       list.forEach(l => { text(board, l, lx, ly, { size: 11, color: C.dim, w }); ly += estH(l, 11, w) + 5; });
     } else { text(board, t('props.defaultHint'), lx, ly, { size: 11, color: C.dim, w }); ly += 20; }
-    y = Math.max(P.y + P.h, ly) + 32;
+    listPanel(board, lx - 20, y, w + 40, ly - y);
+    y = Math.max(P.y + P.h, ly) + 24;
   });
   if (spec.missing.length) {
     text(board, t('props.missing'), board.x, y, { size: 14, weight: '700' }); y += 26;
@@ -767,29 +773,34 @@ async function generate(opts) {
     const prev = prevId ? byId(prevId) : null;
     if (prev) { at = { x: prev.x, y: prev.y }; tryCall(prev, 'remove'); }
   }
-  const cols = Math.max(1, Math.min(4, Number(opts.columns) || 1)), GAP = 120, PADO = 96;
+  const cols = Math.max(1, Math.min(4, Number(opts.columns) || 1)), GAP = 40, PADO = 96;
   const outer = penpot.createBoard();
   outer.name = `Spec · ${spec.name}`;
   outer.x = at.x; outer.y = at.y;
-  outer.resize(cols * W + (cols - 1) * GAP + 2 * PADO, 400);
+  outer.resize(cols * CARD_W + (cols - 1) * GAP + 2 * PADO, 400);
   outer.fills = [{ fillColor: C.paper, fillOpacity: 1 }];
   let top = outer.y + PADO;
-  text(outer, spec.name, outer.x + PADO, top, { size: 64, weight: '700', w: cols * W, name: 'Title' });
-  top += estH(spec.name, 64, cols * W) + 8;
-  text(outer, `${t('kind.' + spec.kind)} · ${spec.size.w} × ${spec.size.h}${spec.variants.length ? ' · ' + t('draw.variants', { n: spec.variants.length }) : ''}`, outer.x + PADO, top, { size: 15, color: C.dim });
-  top += 110;
+  text(outer, spec.name, outer.x + PADO, top, { size: 64, weight: '700', color: '#FFFFFF', w: cols * CARD_W, name: 'Title' });
+  top += estH(spec.name, 64, cols * CARD_W) + 8;
+  text(outer, `${t('kind.' + spec.kind)} · ${spec.size.w} × ${spec.size.h}${spec.variants.length ? ' · ' + t('draw.variants', { n: spec.variants.length }) : ''}`, outer.x + PADO, top, { size: 15, color: '#FFFFFF' });
+  top += 80;
 
   const colH = Array(cols).fill(top);
   const section = async (name, fn) => {
     let c = 0; for (let i = 1; i < cols; i++) if (colH[i] < colH[c]) c = i;
     const sb = penpot.createBoard();
     put(outer, sb);
-    sb.name = name; sb.x = outer.x + PADO + c * (W + GAP); sb.y = colH[c];
-    sb.resize(W, 200); sb.fills = [];
+    sb.name = name; sb.x = outer.x + PADO + c * (CARD_W + GAP); sb.y = colH[c];
+    sb.resize(CARD_W, 200); sb.fills = [{ fillColor: C.card, fillOpacity: 1 }]; sb.borderRadius = RADIUS + 4;
     try { sb.clipContent = false; } catch (e) { /* noop */ }
-    let y = sb.y;
-    try { y = await fn(sb, y); } catch (e) { text(sb, `⚠ ${String((e && e.message) || e)}`, sb.x, y, { size: 13, color: C.pin, w: W }); y += 60; }
-    sb.resize(W, Math.max(80, y - sb.y - 40));
+    const cb = penpot.createBoard();
+    put(sb, cb);
+    cb.name = 'content'; cb.x = sb.x + IN; cb.y = sb.y + IN; cb.resize(W, 200); cb.fills = [];
+    try { cb.clipContent = false; } catch (e) { /* noop */ }
+    let y = cb.y;
+    try { y = await fn(cb, y); } catch (e) { text(cb, `⚠ ${String((e && e.message) || e)}`, cb.x, y, { size: 13, color: C.pin, w: W }); y += 60; }
+    const h = Math.max(80, y - cb.y - 16);
+    cb.resize(W, h); sb.resize(CARD_W, h + 2 * IN);
     colH[c] = sb.y + sb.height + GAP;
   };
   const S = opts.sections || {};

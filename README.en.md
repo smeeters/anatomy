@@ -1,6 +1,6 @@
 # Component Anatomy
 
-Penpot plugin that draws a component's full spec on the canvas, modelled on Spectacular (formerly Specs) for Figma. Available in English and French ([lire en français](README.md)).
+Penpot plugin that draws a component's full spec on the canvas. Available in English and French ([lire en français](README.md)).
 
 ## Install
 

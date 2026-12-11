@@ -12,6 +12,7 @@ initLang({ get: k => getSetting(k, null), set: setSetting });
 
 const PANEL_TITLE = { en: 'Component Anatomy', fr: 'Anatomie de composant' };
 penpot.ui.open(PANEL_TITLE[getSetting('lang', 'en')] || PANEL_TITLE.en, 'index.html', { width: 440, height: 760 });
+const FULL = { width: 440, height: 760 }, MINI = { width: 440, height: 130 };
 const send = (type, payload) => penpot.ui.sendMessage({ type, payload });
 
 // ---------------------------------------------------------------- accès sûrs (certaines propriétés lèvent selon le type)
@@ -807,6 +808,7 @@ const handlers = {
   generate: ({ opts }) => generate(opts),
   select: ({ id }) => { const s = byId(id); if (s) { penpot.selection = [s]; penpot.viewport.zoomIntoView([s]); } return true; },
   themes: () => listThemes(),
+  collapse: ({ on }) => { try { penpot.ui.resize(on ? MINI.width : FULL.width, on ? MINI.height : FULL.height); } catch (e) { /* noop */ } return true; },
 };
 
 penpot.ui.onMessage(async msg => {

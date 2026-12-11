@@ -39,6 +39,7 @@ function applyStaticI18n() {
   document.title = t('app.title');
   $('.name').textContent = t('app.title');
   $('#menu').setAttribute('aria-label', t('nav.tools'));
+  { const cb = $('#b-collapse'); if (cb) cb.title = t(S.collapsed ? 'menu.expand' : 'menu.collapse'); }
   $$('#menu [data-go]').forEach(b => { const l = t('menu.' + b.dataset.go); b.title = l; b.querySelector('.lbl').textContent = l; });
   $('#lang').setAttribute('aria-label', t('lang.label'));
   $$('#lang button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.l === getLang()); b.title = t('lang.' + b.dataset.l + '.title'); });
@@ -57,12 +58,19 @@ const DEFAULT_OPTS = {
   subPattern: '', collapse: true, expandInstances: false, depth: 3,
   fileFormat: 'yaml', keyCase: 'camel', metadata: 'full',
 };
-const S = { view: 'output', sel: null, spec: null, themes: [], opts: structuredClone(DEFAULT_OPTS), fmt: null, busy: false };
+const S = { collapsed: false, view: 'output', sel: null, spec: null, themes: [], opts: structuredClone(DEFAULT_OPTS), fmt: null, busy: false };
 function saveOpts() { call('setSetting', { key: 'opts', value: JSON.stringify(S.opts) }).catch(() => {}); }
 
 const TOOLS = [['output', 'anatomy'], ['settings', 'draw'], ['data', 'data']];
 $('#menu').innerHTML = TOOLS.map(([k, icn]) => `<button data-go="${k}">${ic(icn, 's')}<span class="lbl"></span></button>`).join('');
-$$('#menu [data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+$('#menu').insertAdjacentHTML('beforeend', `<button id="b-collapse" class="push">${ic('collapse', 's')}</button>`);
+$('#b-collapse').onclick = () => setCollapsed(!S.collapsed);
+function setCollapsed(on) {
+  S.collapsed = on; document.body.classList.toggle('mini', on);
+  const b = $('#b-collapse'); b.setAttribute('aria-pressed', on); b.title = t(on ? 'menu.expand' : 'menu.collapse');
+  call('collapse', { on }).catch(() => {});
+}
+$$('#menu [data-go]').forEach(b => b.onclick = () => { if (S.collapsed) setCollapsed(false); go(b.dataset.go); });
 function go(v) {
   S.view = v;
   $$('#menu [data-go]').forEach(b => b.dataset.go === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));

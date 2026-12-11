@@ -10,6 +10,7 @@ const DICT = {
   en: {
     'app.title': 'Component Anatomy',
     'nav.tools': 'Views',
+    'menu.collapse': 'Collapse the window', 'menu.expand': 'Expand the window',
     'menu.output': 'Output', 'menu.settings': 'Settings', 'menu.data': 'Data',
     'lang.label': 'Language', 'lang.en.title': 'English', 'lang.fr.title': 'Français',
     'bar.empty': 'Select a component, a variant set or a board to generate its spec.',
@@ -85,6 +86,7 @@ const DICT = {
   fr: {
     'app.title': 'Anatomie de composant',
     'nav.tools': 'Vues',
+    'menu.collapse': 'Réduire la fenêtre', 'menu.expand': 'Agrandir la fenêtre',
     'menu.output': 'Sortie', 'menu.settings': 'Réglages', 'menu.data': 'Données',
     'lang.label': 'Langue', 'lang.en.title': 'English', 'lang.fr.title': 'Français',
     'bar.empty': 'Sélectionne un composant, un jeu de variantes ou un board pour générer sa spec.',

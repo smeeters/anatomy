@@ -99,6 +99,11 @@ pre.code{margin:0;padding:12px;border-radius:12px;background:var(--surface);bord
 .busy .ic{animation:spin 1s linear infinite}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
+/* Mode réduit : seuls l'en-tête, la barre Générer et le menu restent */
+.menu .push{margin-left:auto;width:40px;padding:0;justify-content:center}
+.menu .push[aria-pressed=true]{color:var(--lantern)}
+body.mini{grid-template-rows:56px auto auto 0 0}
+body.mini main,body.mini .foot{display:none}
 /* Barre Générer (sous l'en-tête) */
 .bar{display:flex;align-items:center;gap:12px;padding:10px 14px 10px 18px;border-bottom:1px solid var(--line)}
 .bar .sm{flex:1;min-width:0}

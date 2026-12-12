@@ -530,8 +530,8 @@ function attrList(board, x, y, styles, opts, w) {
     let val = CORE.displayVal(styles[k], opts);
     if (styles[k + 'Style']) val += ` · ${styles[k + 'Style']}`;
     const str = `${label}: ${val}`;
-    text(board, str, x, y, { size: 11, color: C.dim, w, labelLen: label.length + 1 });
-    y += estH(str, 11, w) + 5;
+    text(board, str, x, y, { size: 12, color: C.dim, w, labelLen: label.length + 1 });
+    y += estH(str, 12, w) + 5;
   });
   return y;
 }
@@ -707,14 +707,14 @@ function drawProps(board, spec, root, y, opts) {
     if (r.changes) {
       const list = r.changes.length ? r.changes.slice(0, 14).map(c => `${c.element} · ${CORE.humanize(c.property)}: ${c.from} → ${c.to}`) : [t('props.noChange')];
       if (r.changes.length > 14) list.push(t('draw.truncated', { n: r.changes.length - 14 }));
-      list.forEach(l => { text(board, l, lx, ly, { size: 11, color: C.dim, w }); ly += estH(l, 11, w) + 5; });
-    } else { text(board, t('props.defaultHint'), lx, ly, { size: 11, color: C.dim, w }); ly += 20; }
+      list.forEach(l => { text(board, l, lx, ly, { size: 12, color: C.dim, w }); ly += estH(l, 12, w) + 5; });
+    } else { text(board, t('props.defaultHint'), lx, ly, { size: 12, color: C.dim, w }); ly += 20; }
     listPanel(board, lx - 20, y, w + 40, ly - y);
     y = Math.max(P.y + P.h, ly) + 24;
   });
   if (spec.missing.length) {
     text(board, t('props.missing'), board.x, y, { size: 14, weight: '700' }); y += 26;
-    spec.missing.slice(0, 40).forEach(m => { text(board, m, board.x, y, { size: 11, color: C.dim, w: lw }); y += 18; });
+    spec.missing.slice(0, 40).forEach(m => { text(board, m, board.x, y, { size: 12, color: C.dim, w: lw }); y += 20; });
     y += 12;
   }
   return y + 48;
@@ -762,15 +762,15 @@ function drawFoundations(board, spec, y, opts) {
     const tok = CORE.tokenRef(r.token, r.tokenType, opts.tokenFormat === 'dtcg' ? 'name' : opts.tokenFormat);
     const cells = [r.element, r.property, tok || r.style || '—', r.value];
     let h = 0;
-    cells.forEach((c, i) => { text(board, c, board.x + cols[i], y, { size: 11, color: i === 2 && (tok || r.style) ? C.pin : i === 0 ? C.ink : C.dim, weight: i === 2 && tok ? '700' : '400', w: widths[i] }); h = Math.max(h, estH(c, 11, widths[i])); });
+    cells.forEach((c, i) => { text(board, c, board.x + cols[i], y, { size: 12, color: i === 2 && (tok || r.style) ? C.pin : i === 0 ? C.ink : C.dim, weight: i === 2 && tok ? '700' : '400', w: widths[i] }); h = Math.max(h, estH(c, 11, widths[i])); });
     y += h + 8; rect(board, board.x, y - 4, W, 1, C.line, { name: 'rule' });
   });
-  if (spec.styling.length > 200) { text(board, t('draw.truncated', { n: spec.styling.length - 200 }), board.x, y + 4, { size: 11, color: C.dim }); y += 24; }
+  if (spec.styling.length > 200) { text(board, t('draw.truncated', { n: spec.styling.length - 200 }), board.x, y + 4, { size: 12, color: C.dim }); y += 24; }
   y += 24;
   const list = (title, arr) => {
     if (!arr.length) return;
     text(board, title, board.x, y, { size: 14, weight: '700' }); y += 26;
-    arr.forEach(s => { text(board, `${s.name}  ×${s.count}`, board.x, y, { size: 11, color: C.dim, w: W }); y += 18; });
+    arr.forEach(s => { text(board, `${s.name}  ×${s.count}`, board.x, y, { size: 12, color: C.dim, w: W }); y += 20; });
     y += 14;
   };
   list(t('sec.subcomponents'), spec.subcomponents); list(t('sec.assets'), spec.assets);

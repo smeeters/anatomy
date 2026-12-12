@@ -51,4 +51,4 @@ Plugin Penpot qui dessine la spec complète d'un composant sur le canvas. Dispon
 
 ## Version
 
-1.5.0 — format de manifeste `2`.
+1.5.1 — format de manifeste `2`.

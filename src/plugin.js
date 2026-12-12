@@ -606,52 +606,81 @@ function containerLines(st, opts) {
   return o;
 }
 
-function drawLayout(board, spec, root, y, opts) {
-  y = sectionTitle(board, y, t('sec.layoutSpacing'));
-  const art = artworkOf(root); if (!art) return y;
-  art.name = 'Artwork · layout';
-  const P = panelWith(board, board.x, y, art, 90);
-  const rb = box(root);
-  const flexEls = spec.elements.filter(e => e.styles && e.styles.layoutMode && e.styles.layoutMode !== 'GRID');
-  const numOf = v => (v && typeof v === 'object' && '$token' in v ? Number(v.value) || 0 : Number(v) || 0);
-  flexEls.slice(0, 6).forEach(e => {
-    const src = byId(e.id); if (!src) return;
-    const b = box(src), ox = P.ax + (b.x - rb.x), oy = P.ay + (b.y - rb.y);
-    const st = e.styles, pd = st.padding || {};
-    const pt = numOf(pd.top), pb = numOf(pd.bottom), ps = numOf(pd.start), pe = numOf(pd.end);
-    const over = [];
-    const tint = (x, yy, w, h, c, nm) => over.push(rect(board, x, yy, w, h, c, { opacity: 0.18, name: nm }));
-    if (pt) { tint(ox, oy, b.w, pt, C.pad, `padding-top ${pt}`); badge(board, CORE.displayVal(pd.top, { tokenFormat: 'name' }).split(' (')[0], ox + b.w / 2, oy + pt / 2, C.pad); }
-    if (pb) { tint(ox, oy + b.h - pb, b.w, pb, C.pad, `padding-bottom ${pb}`); badge(board, CORE.displayVal(pd.bottom, { tokenFormat: 'name' }).split(' (')[0], ox + b.w / 2, oy + b.h - pb / 2, C.pad); }
-    if (ps) { tint(ox, oy, ps, b.h, C.pad, `padding-start ${ps}`); badge(board, CORE.displayVal(pd.start, { tokenFormat: 'name' }).split(' (')[0], ox + ps / 2, oy + b.h / 2, C.pad); }
-    if (pe) { tint(ox + b.w - pe, oy, pe, b.h, C.pad, `padding-end ${pe}`); badge(board, CORE.displayVal(pd.end, { tokenFormat: 'name' }).split(' (')[0], ox + b.w - pe / 2, oy + b.h / 2, C.pad); }
+const ORANGE = '#E8590C';
+/** Pointe de flèche dont la pointe est en (x, y) ; dir = direction vers laquelle elle pointe. */
+function arrowHead(parent, x, y, dir, color) {
+  const P = { r: [[x - 5, y - 3], [x, y], [x - 5, y + 3]], l: [[x + 5, y - 3], [x, y], [x + 5, y + 3]], d: [[x - 3, y - 5], [x, y], [x + 3, y - 5]], u: [[x - 3, y + 5], [x, y], [x + 3, y + 5]] }[dir];
+  return line(parent, P, color);
+}
+/** Cote : trait + extrémités selon le dimensionnement (Fixed : barres, Hug : flèches vers l'intérieur, Fill : flèches vers l'extérieur), valeur au milieu. */
+function dimension(parent, hor, pos, a, b, sizing, label, color) {
+  const pt = (u, v) => hor ? [u, v] : [v, u];
+  line(parent, [pt(a, pos), pt(b, pos)], color);
+  const sz = String(sizing || 'FIXED').toUpperCase();
+  const ends = [[a, hor ? 'r' : 'd', hor ? 'l' : 'u'], [b, hor ? 'l' : 'u', hor ? 'r' : 'd']];
+  ends.forEach(([u, inward, outward], i) => {
+    if (sz.indexOf('HUG') >= 0) arrowHead(parent, ...pt(i ? u - 10 : u + 10, pos), inward, color);
+    else if (sz.indexOf('FILL') >= 0) arrowHead(parent, ...pt(u, pos), outward, color);
+    else line(parent, [pt(u, pos - 5), pt(u, pos + 5)], color);
+  });
+  const mid = (a + b) / 2;
+  badge(parent, label, ...pt(mid, pos), color);
+}
+const numOf2 = v => (v && typeof v === 'object' && '$token' in v ? Number(v.value) || 0 : Number(v) || 0);
+
+/** Un panneau par conteneur : copie estompée, contour bleu, bandes de padding (vert) et d'espacement (orange) avec valeurs numériques, cotes, liste à droite. */
+function layoutPanel(board, spec, root, e, y, opts) {
+  const src = byId(e.id); if (!src) return y;
+  const isRoot = e.id === root.id;
+  const art = isRoot ? artworkOf(root) : tryCall(src, 'clone');
+  if (!art) return y;
+  art.name = `Artwork · layout · ${e.name}`;
+  const sb = box(src);
+  const pad = Math.max(64, Math.min(96, (W - 32 - 280 - sb.w) / 2));
+  const P = panelWith(board, board.x, y, art, pad);
+  try { art.opacity = 0.45; } catch (err) { /* noop */ }
+  const ox = P.ax, oy = P.ay, w = P.aw, h = P.ah;
+  const st = e.styles || {}, pd = st.padding || {};
+  const pt = numOf2(pd.top), pb = numOf2(pd.bottom), ps = numOf2(pd.start), pe = numOf2(pd.end);
+  rect(board, ox, oy, w, h, null, { stroke: C.gap, name: 'node outline' });
+  const band = (x, yy, bw, bh, c, nm) => rect(board, x, yy, bw, bh, c, { opacity: 0.38, stroke: c, name: nm });
+  if (pt) { band(ox, oy, w, pt, C.pad, `padding-top ${pt}`); badge(board, CORE.round(pt), ox - 16, oy + pt / 2, C.pad); }
+  if (pb) { band(ox, oy + h - pb, w, pb, C.pad, `padding-bottom ${pb}`); badge(board, CORE.round(pb), ox - 16, oy + h - pb / 2, C.pad); }
+  if (ps) { band(ox, oy, ps, h, C.pad, `padding-start ${ps}`); badge(board, CORE.round(ps), ox + ps / 2, oy - 16, C.pad); }
+  if (pe) { band(ox + w - pe, oy, pe, h, C.pad, `padding-end ${pe}`); badge(board, CORE.round(pe), ox + w - pe / 2, oy - 16, C.pad); }
+  const row = st.layoutMode === 'HORIZONTAL';
+  if (st.layoutMode && st.layoutMode !== 'GRID') {
     const ch = orderedKids(src).filter(k => !isHidden(k) && !(g(k, 'layoutChild', {}) || {}).absolute);
-    const row = st.layoutMode === 'HORIZONTAL';
     for (let i = 0; i < ch.length - 1; i++) {
       const A = box(ch[i]), B = box(ch[i + 1]);
-      if (row && B.x - (A.x + A.w) > 0.5) { const gx = P.ax + (A.x + A.w - rb.x), gw = B.x - (A.x + A.w); tint(gx, oy + pt, gw, b.h - pt - pb, C.gap, `gap ${CORE.round(gw)}`); badge(board, CORE.round(gw), gx + gw / 2, oy - 14, C.gap); }
-      if (!row && B.y - (A.y + A.h) > 0.5) { const gy = P.ay + (A.y + A.h - rb.y), gh = B.y - (A.y + A.h); tint(ox + ps, gy, b.w - ps - pe, gh, C.gap, `gap ${CORE.round(gh)}`); badge(board, CORE.round(gh), ox - 16, gy + gh / 2, C.gap); }
+      if (row && B.x - (A.x + A.w) > 0.5) { const gx = ox + (A.x + A.w - sb.x), gw = B.x - (A.x + A.w); band(gx, oy + pt, gw, h - pt - pb, ORANGE, `gap ${CORE.round(gw)}`); badge(board, CORE.round(gw), gx + gw / 2, oy + h + 16, ORANGE); }
+      if (!row && B.y - (A.y + A.h) > 0.5) { const gy = oy + (A.y + A.h - sb.y), gh = B.y - (A.y + A.h); band(ox + ps, gy, w - ps - pe, gh, ORANGE, `gap ${CORE.round(gh)}`); badge(board, CORE.round(gh), ox + w + 16, gy + gh / 2, ORANGE); }
     }
-    // pas de groupe : penpot.group() réordonne les calques et masquerait les pastilles
-  });
-  // cotes de la racine
-  line(board, [[P.ax, P.ay - 26], [P.ax + P.aw, P.ay - 26]], C.gap);
-  badge(board, CORE.round(P.aw), P.ax + P.aw / 2, P.ay - 26, C.gap);
-  line(board, [[P.ax - 26, P.ay], [P.ax - 26, P.ay + P.ah]], C.gap);
-  badge(board, CORE.round(P.ah), P.ax - 26, P.ay + P.ah / 2, C.gap);
-
-  const lx = board.x + P.w + 32 + 20, lw = Math.min(W - (P.w + 32), 460) - 40;
+  }
+  // cotes (largeur au-dessus, hauteur à gauche)
+  dimension(board, true, oy - 38, ox, ox + w, st.layoutSizingHorizontal || 'FIXED', CORE.round(w), C.gap);
+  dimension(board, false, ox - 40, oy, oy + h, st.layoutSizingVertical || 'FIXED', CORE.round(h), C.gap);
+  // direction du layout
+  if (st.layoutMode) {
+    rect(board, P.x + 18, P.y + 18, 30, 30, '#FFFFFF', { radius: 8, name: 'direction' });
+    text(board, st.layoutMode === 'HORIZONTAL' ? '→' : st.layoutMode === 'VERTICAL' ? '↓' : '▦', P.x + 26, P.y + 22, { size: 20, weight: '700', color: C.dim, name: 'direction glyph' });
+  }
+  // liste à droite
+  const lx = board.x + P.w + 32 + 20, lw = Math.max(160, Math.min(W - (P.w + 32), 460) - 40);
   let ly = y + 20;
-  const list = flexEls.length ? flexEls : spec.elements.slice(0, 1);
-  list.forEach(e => {
-    text(board, GLYPH[e.role] || '⌗', lx, ly + 1, { size: 12, color: C.dim });
-    text(board, e.name, lx + 18, ly, { size: 14, weight: '700', w: lw - 18 });
-    ly += 26;
-    const lines = flexEls.length ? containerLines(e.styles, opts) : { width: e.styles.width, height: e.styles.height, layout: t('layout.none') };
-    ly = attrList(board, lx, ly, lines, opts, lw) + 18;
-  });
+  text(board, GLYPH[e.role] || '⌗', lx, ly + 1, { size: 12, color: C.dim });
+  text(board, e.name, lx + 18, ly, { size: 14, weight: '700', w: lw - 18 }); ly += 26;
+  ly = attrList(board, lx, ly, st.layoutMode ? containerLines(st, opts) : { width: st.width, height: st.height, layout: t('layout.none') }, opts, lw) + 18;
   listPanel(board, lx - 20, y, lw + 40, ly - y);
   return Math.max(P.y + P.h, ly) + 24;
+}
+
+function drawLayout(board, spec, root, y, opts) {
+  y = sectionTitle(board, y, t('sec.layoutSpacing'));
+  const flexEls = spec.elements.filter(e => e.styles && e.styles.layoutMode && e.styles.layoutMode !== 'GRID');
+  const list = (flexEls.length ? flexEls : spec.elements.slice(0, 1)).slice(0, 6);
+  list.forEach(e => { y = layoutPanel(board, spec, root, e, y, opts); });
+  return y;
 }
 
 function drawProps(board, spec, root, y, opts) {

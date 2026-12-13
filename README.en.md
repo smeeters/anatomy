@@ -11,7 +11,7 @@ Penpot plugin that draws a component's full spec on the canvas. Available in Eng
 
 - [ ] Select a main component, a copy, a variant set or a plain board
 - [ ] **Content** step: pick the sections to describe
-- [ ] **Format** step: columns, token and colour formats, settings
+- [ ] **Format** step: board tiles (dark or paper), token and colour formats, settings
 - [ ] Click **Generate now** (available at every step) → the spec is drawn to the right of the component
 - [ ] **Review** step: copy the YAML/JSON contract (for an AI chat) or download it (YAML, JSON, Markdown)
 
@@ -34,4 +34,4 @@ Penpot plugin that draws a component's full spec on the canvas. Available in Eng
 
 ## Version
 
-1.5.1 — manifest format `2`.
+1.6.0 — manifest format `2`.

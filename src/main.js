@@ -52,7 +52,7 @@ $$('#lang button').forEach(b => b.onclick = () => {
 // ================================================================ état
 const DEFAULT_OPTS = {
   sections: { anatomy: true, props: true, layout: true, modes: false, foundations: false, data: false },
-  columns: 1, overwrite: true, hidden: false, themes: [],
+  tiles: 'dark', overwrite: true, hidden: false, themes: [],
   tokenFormat: 'name', colorFormat: 'hex', iconGlyphs: true, iconPattern: '',
   compare: 'single', invalidCombos: true,
   subPattern: '', collapse: true, expandInstances: false, depth: 3,
@@ -140,7 +140,7 @@ const pat = (k) => `<input class="input" data-tx="${k}" data-re="1" placeholder=
 function renderSettings() {
   const v = $('#v-settings'); const O = S.opts;
   v.innerHTML = `<div class="card"><h2>${esc(t('out.board'))}</h2>
-      <div class="colsel">${[1, 2, 3, 4].map(n => `<button class="ccard" data-cols="${n}" aria-pressed="${O.columns === n}"><b>${n}</b><i>${'<s></s>'.repeat(n)}</i></button>`).join('')}</div>
+      <div class="row"><div class="seg" role="group">${['dark', 'paper'].map(f => `<button data-tiles="${f}" aria-pressed="${O.tiles === f}">${esc(t('val.tiles.' + f))}</button>`).join('')}</div></div>
       <label class="chk"><input type="checkbox" data-b="overwrite" ${O.overwrite ? 'checked' : ''}><span>${esc(t('opt.overwrite'))}</span></label>
     </div>
   <div class="card">
@@ -164,7 +164,7 @@ function renderSettings() {
       ${fld('metadata', sel('metadata', ['full', 'minimal']))}
     </div></div>
   </div>`;
-  v.querySelectorAll('[data-cols]').forEach(b => b.onclick = () => setOpt('columns', Number(b.dataset.cols)));
+  v.querySelectorAll('[data-tiles]').forEach(b => b.onclick = () => setOpt('tiles', b.dataset.tiles));
   bindInputs(v);
 }
 
@@ -190,7 +190,7 @@ function summaryRows() {
     [t('opt.compare'), t('val.compare.' + O.compare)],
     [t('opt.tokenFormat'), t('val.tokenFormat.' + O.tokenFormat)],
     [t('opt.colorFormat'), t('val.colorFormat.' + O.colorFormat)],
-    [t('sum.board'), t('sum.cols', { n: O.columns }) + ' · ' + t(O.overwrite ? 'sum.replace' : 'sum.keep')],
+    [t('sum.board'), t('val.tiles.' + (O.tiles || 'dark')) + ' · ' + t(O.overwrite ? 'sum.replace' : 'sum.keep')],
   ];
 }
 function renderData() {

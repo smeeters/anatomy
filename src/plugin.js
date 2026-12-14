@@ -521,19 +521,101 @@ function instanceOfVariant(id) {
   const c = tryCall(m, 'component'); return c ? tryCall(c, 'instance') : tryCall(m, 'clone');
 }
 
-// ---- tuiles
-function tile(outer, x, y, w, name) {
+// ---- auto-layout : chaque tuile et chaque contenu est un board flex ; seules les zones « dessin » (composant + repères,
+// panneau d'espacement) sont des boards fixes à coordonnées absolues, construits à part puis insérés dans la tuile.
+const ORG = { x: 0, y: 0 };
+let REV = false; // Penpot peut empiler les enfants flex dans l'ordre inverse : détecté au lancement (probe)
+function flexOn(b, o) {
+  let f = null;
+  try { f = b.addFlexLayout(); } catch (e) { f = null; }
+  if (!f) return null;
+  const p = Array.isArray(o.pad) ? o.pad : [o.pad || 0, o.pad || 0, o.pad || 0, o.pad || 0];
+  const set = (k, v) => { try { f[k] = v; } catch (e) { /* noop */ } };
+  const dir = o.dir || 'column', jc = o.jc || 'start';
+  set('dir', REV ? dir + '-reverse' : dir); set('wrap', o.wrap ? 'wrap' : 'nowrap');
+  set('rowGap', o.gapY != null ? o.gapY : (o.gap || 0)); set('columnGap', o.gap || 0);
+  set('topPadding', p[0]); set('rightPadding', p[1]); set('bottomPadding', p[2]); set('leftPadding', p[3]);
+  set('alignItems', o.ai || 'start'); set('justifyContent', REV ? ({ start: 'end', end: 'start' }[jc] || jc) : jc);
+  return f;
+}
+/** Réglage de la taille d'un enfant dans un parent flex : 'fill' | 'auto' | 'fix'. */
+function setChild(s, h, v) {
+  try { const lc = s.layoutChild; if (!lc) return; if (h) lc.horizontalSizing = h; if (v) lc.verticalSizing = v; } catch (e) { /* noop */ }
+}
+/** Board flex. o : dir, gap, gapY, pad, ai, jc, wrap, fill, radius, stroke, w, h, hs/vs (taille propre : 'fix'|'auto'), cw/ch (comme enfant : 'fill'|'auto'|'fix'). */
+function frame(parent, name, o) {
+  o = o || {};
   const b = penpot.createBoard();
-  put(outer, b);
-  b.name = name; b.x = x; b.y = y; b.resize(w, 100);
-  b.fills = [{ fillColor: C.tile, fillOpacity: 1 }]; b.borderRadius = RADIUS;
+  b.name = name;
+  if (o.w || o.h) b.resize(o.w || b.width, o.h || b.height);
+  b.fills = o.fill ? [{ fillColor: o.fill, fillOpacity: 1 }] : [];
+  if (o.radius) b.borderRadius = o.radius;
+  if (o.stroke) b.strokes = [{ strokeColor: o.stroke, strokeOpacity: 1, strokeWidth: o.strokeWidth || 1, strokeAlignment: 'inner', strokeStyle: 'solid' }];
+  try { b.clipContent = !!o.clip; } catch (e) { /* noop */ }
+  if (parent) put(parent, b);
+  flexOn(b, o);
+  try { b.horizontalSizing = o.hs || 'auto'; b.verticalSizing = o.vs || 'auto'; } catch (e) { /* noop */ }
+  if (parent && (o.cw || o.ch)) setChild(b, o.cw, o.ch);
+  return b;
+}
+/** Zone de dessin à coordonnées absolues (non flex), créée hors de tout parent. */
+function canvas(name, w, h, o) {
+  o = o || {};
+  const b = penpot.createBoard();
+  b.name = name; b.resize(w, h); b.x = ORG.x; b.y = ORG.y;
+  b.fills = o.fill ? [{ fillColor: o.fill, fillOpacity: 1 }] : [];
+  if (o.radius) b.borderRadius = o.radius;
   try { b.clipContent = false; } catch (e) { /* noop */ }
   return b;
 }
-function tileTitle(tb, x, y, label) {
-  rect(tb, x, y + 5, 8, 8, C.accent, { radius: 2, name: 'dot' });
-  text(tb, String(label).toUpperCase(), x + 18, y, { size: 13, weight: '700', color: C.dim, ls: '1.5', name: 'Tile title' });
-  return y + 34;
+/** Texte dans un parent flex : largeur du parent (fill, retour à la ligne) ou largeur du contenu. */
+function txt(parent, str, o) {
+  o = o || {};
+  const s = o.mono ? String(str).replace(/→/g, '->') : String(str);
+  const tx = penpot.createText(s === '' ? ' ' : s);
+  if (!tx) return null;
+  put(parent, tx);
+  if (o.mono) { try { tx.fontId = 'gfont-roboto-mono'; tx.fontFamily = 'Roboto Mono'; tx.fontVariantId = 'regular'; } catch (e) { /* police par défaut */ } }
+  try { tx.fontSize = String(Math.max(13, o.size || 14)); } catch (e) { /* noop */ }
+  try { tx.fontWeight = String(o.weight || '400'); } catch (e) { /* noop */ }
+  try { tx.fills = [{ fillColor: o.color || C.ink, fillOpacity: 1 }]; } catch (e) { /* noop */ }
+  if (o.lh) { try { tx.lineHeight = String(o.lh); } catch (e) { /* noop */ } }
+  if (o.ls) { try { tx.letterSpacing = String(o.ls); } catch (e) { /* noop */ } }
+  try { tx.growType = o.fill ? 'auto-height' : 'auto-width'; } catch (e) { /* noop */ }
+  if (o.align) { try { tx.align = o.align; } catch (e) { /* noop */ } }
+  if (o.labelLen) { try { tx.getRange(0, o.labelLen).fills = [{ fillColor: C.ink, fillOpacity: 1 }]; } catch (e) { /* noop */ } }
+  if (o.dimLen) { try { tx.getRange(0, o.dimLen).fills = [{ fillColor: C.dim, fillOpacity: 1 }]; } catch (e) { /* noop */ } }
+  if (o.name) tx.name = o.name;
+  if (o.fill) setChild(tx, 'fill', 'auto'); else setChild(tx, 'auto', 'auto');
+  return tx;
+}
+/** Teste l'ordre réel des enfants d'un board flex (le dernier ajouté doit se retrouver en dernier). */
+async function probeOrder() {
+  REV = false;
+  try {
+    const p = frame(null, 'probe', { dir: 'column', w: 40, h: 40, hs: 'fix', vs: 'fix' });
+    const a = rect(p, 0, 0, 10, 10, '#000000'), b = rect(p, 0, 0, 10, 10, '#000000');
+    await new Promise(r => setTimeout(r, 120));
+    REV = Number(b.y) < Number(a.y) - 0.5;
+    p.remove();
+  } catch (e) { REV = false; }
+}
+/** Marqueur numéroté (flex centré). */
+function pinFlex(parent, n) {
+  const b = frame(parent, `Marker ${n}`, { w: 24, h: 24, fill: C.pin, radius: 12, dir: 'row', ai: 'center', jc: 'center', hs: 'fix', vs: 'fix', cw: 'fix', ch: 'fix' });
+  txt(b, n, { size: 13, weight: '700', color: '#FFFFFF', name: 'label' });
+  return b;
+}
+
+// ---- tuiles
+function tile(row, w, name) {
+  return frame(row, name, { dir: 'column', gap: 14, pad: TP, fill: C.tile, radius: RADIUS, w, hs: 'fix', vs: 'auto', ch: 'fill' });
+}
+function tileTitle(tb, label) {
+  const r = frame(tb, 'Tile title', { dir: 'row', gap: 10, ai: 'center' });
+  const d = rect(r, 0, 0, 8, 8, C.accent, { radius: 2, name: 'dot' }); setChild(d, 'fix', 'fix');
+  txt(r, String(label).toUpperCase(), { size: 13, weight: '700', color: C.dim, ls: '1.5', name: 'Tile title' });
+  return r;
 }
 const isTok = v => !!(v && typeof v === 'object' && '$token' in v);
 const tokName = (v, opts) => CORE.tokenRef(v.$token, v.$type, opts.tokenFormat === 'dtcg' ? 'name' : opts.tokenFormat);
@@ -557,23 +639,19 @@ function chipsOf(e, opts) {
   if (s.borderColor) add('stroke', s.borderColor);
   return out.slice(0, 8);
 }
-/** Dispose des tags en lignes qui passent à la ligne ; renvoie le y final. */
-function flowChips(tb, x, y, w, items) {
-  let cx = x, cy = y;
+function tags(parent, items) {
+  const wrap = frame(parent, 'Tags', { dir: 'row', wrap: true, gap: 6, gapY: 6, cw: 'fill' });
   items.forEach(([k, v, tok]) => {
-    const str = `${k} ${v}`, cw = Math.min(w, Math.ceil(str.length * MONO_W) + 18);
-    if (cx > x && cx + cw > x + w) { cx = x; cy += 30; }
-    rect(tb, cx, cy, cw, 24, C.tile2, { radius: 7, stroke: tok ? C.accent : null, name: `tag ${k}` });
-    text(tb, str, cx + 9, cy + 3, { size: 13, mono: true, dimLen: k.length + 1, name: str });
-    cx += cw + 6;
+    const tg = frame(wrap, `tag ${k}`, { dir: 'row', pad: [3, 9, 3, 9], fill: C.tile2, radius: 7, stroke: tok ? C.accent : null });
+    txt(tg, `${k} ${v}`, { size: 13, mono: true, dimLen: k.length + 1, name: `${k} ${v}` });
   });
-  return cy + 30;
+  return wrap;
 }
 
 // ---- tuile Anatomy (composant agrandi, repères à traits droits)
-async function buildHero(tb, x, y, w, ctx) {
+async function buildHero(tb, w, ctx) {
   const { spec, root } = ctx;
-  let by = tileTitle(tb, x, y, t('sec.anatomy'));
+  tileTitle(tb, t('sec.anatomy'));
   const b = box(root);
   let k = Math.min(4, (w - 110) / Math.max(1, b.w), 300 / Math.max(1, b.h));
   k = k >= 1.5 ? Math.floor(k * 2) / 2 : 1;
@@ -584,15 +662,13 @@ async function buildHero(tb, x, y, w, ctx) {
     if (!img) k = 1;
   }
   const aw = b.w * k, ah = b.h * k;
-  const stageH = ah + 2 * topPad;
-  rect(tb, x, by, w, stageH, C.tile2, { radius: 16, name: 'stage' });
-  const ax = CORE.round(x + (w - aw) / 2), ay = CORE.round(by + topPad);
+  const stage = canvas('Anatomy stage', w, ah + 2 * topPad, { fill: C.tile2, radius: 16 });
+  const sx = stage.x, sy = stage.y;
+  const ax = CORE.round(sx + (w - aw) / 2), ay = CORE.round(sy + topPad);
   if (k > 1) {
-    // l'export inclut les ombres : on pose l'image à sa taille réelle, centrée sur la boîte du composant
     const iw = isz ? isz.w : aw, ih = isz ? isz.h : ah;
-    const r = rect(tb, ax + (aw - iw) / 2, ay + (ah - ih) / 2, iw, ih, null, { name: `Artwork · anatomy ×${k}` }); r.fills = [{ fillOpacity: 1, fillImage: img }];
-  }
-  else { art = artworkOf(root); if (art) { art.name = 'Artwork · anatomy'; put(tb, art); art.x = ax; art.y = ay; } }
+    const r = rect(stage, ax + (aw - iw) / 2, ay + (ah - ih) / 2, iw, ih, null, { name: `Artwork · anatomy ×${k}` }); r.fills = [{ fillOpacity: 1, fillImage: img }];
+  } else { art = artworkOf(root); if (art) { art.name = 'Artwork · anatomy'; put(stage, art); art.x = ax; art.y = ay; } }
   const sides = { T: [], B: [] };
   const cy0 = ay + ah / 2;
   spec.elements.forEach(e => {
@@ -617,57 +693,56 @@ async function buildHero(tb, x, y, w, ctx) {
       pos = CORE.round(pos);
       const py = side === 'T' ? ay - 46 : ay + ah + 46;
       const endY = side === 'T' ? it.ey : it.ey + it.eh;
-      line(tb, [[pos, side === 'T' ? py + 12 : py - 12], [pos, endY]], C.pin);
-      rect(tb, pos - 3, endY - 3, 6, 6, C.pin, { radius: 3, name: 'anchor' });
-      pin(tb, it.e.n, pos, py);
+      line(stage, [[pos, side === 'T' ? py + 12 : py - 12], [pos, endY]], C.pin);
+      rect(stage, pos - 3, endY - 3, 6, 6, C.pin, { radius: 3, name: 'anchor' });
+      pin(stage, it.e.n, pos, py);
     });
   });
-  return by + stageH;
+  put(tb, stage); setChild(stage, 'fix', 'fix');
 }
 
 // ---- tuile Éléments
-async function buildElements(tb, x, y, w, ctx) {
+async function buildElements(tb, w, ctx) {
   const { spec, opts } = ctx;
-  let cy = tileTitle(tb, x, y, t('sec.elements'));
+  tileTitle(tb, t('sec.elements'));
   spec.elements.forEach((e, i) => {
-    if (i) { rect(tb, x, cy - 8, w, 1, C.line, { name: 'rule' }); cy += 6; }
-    pin(tb, e.n, x + 12, cy + 12);
-    text(tb, e.name, x + 34, cy, { size: 14, weight: '700', w: w - 34, name: e.name });
+    if (i) { const r = rect(tb, 0, 0, 10, 1, C.line, { name: 'rule' }); setChild(r, 'fill', 'fix'); }
+    const row = frame(tb, `Element ${e.n}`, { dir: 'row', gap: 10, ai: 'start', cw: 'fill' });
+    pinFlex(row, e.n);
+    const col = frame(row, 'Element body', { dir: 'column', gap: 4, cw: 'fill' });
+    txt(col, e.name, { size: 14, weight: '700', fill: true, name: e.name });
     let sub = `${t('role.' + e.role) !== 'role.' + e.role ? t('role.' + e.role) : e.role} · ${e.box.w} × ${e.box.h}`;
     if (e.text) sub = `“${e.text.slice(0, 28)}” · ${sub}`;
     else if (e.component) sub = `${e.component} · ${sub}`;
-    const st = text(tb, sub, x + 34, cy + 22, { size: 13, color: C.dim, w: w - 34 });
-    cy += 24 + textH(st, sub, 13, w - 34) + 6;
-    cy = flowChips(tb, x + 34, cy, w - 34, chipsOf(e, opts)) + 12;
+    txt(col, sub, { size: 13, color: C.dim, fill: true });
+    tags(col, chipsOf(e, opts));
   });
-  return cy;
 }
 
 // ---- tuile Props (matrice de variantes)
-async function buildProps(tb, x, y, w, ctx) {
+async function buildProps(tb, w, ctx) {
   const { spec } = ctx;
-  let cy = tileTitle(tb, x, y, t('sec.props'));
+  tileTitle(tb, t('sec.props'));
   const defV = spec.variants.find(v => spec.props.every(p => v.props[p.name] === p.default));
   for (const p of spec.props.slice(0, 3)) {
-    text(tb, p.name, x, cy, { size: 15, weight: '700' });
-    text(tb, `${t('draw.values', { n: p.values.length })} · ${t('col.default')} ${p.default ?? '—'}`, x + Math.max(60, p.name.length * 9 + 20), cy + 1, { size: 13, color: C.dim });
-    cy += 30;
+    const head = frame(tb, `Prop ${p.name}`, { dir: 'row', gap: 10, ai: 'center', cw: 'fill' });
+    txt(head, p.name, { size: 15, weight: '700' });
+    txt(head, `${t('draw.values', { n: p.values.length })} · ${t('col.default')} ${p.default ?? '—'}`, { size: 13, color: C.dim });
     const cells = p.values.map(val => {
       const isDef = val === p.default;
       const id = isDef ? (defV && defV.id) : ((spec.propDiffs.find(d => d.prop === p.name && d.value === val) || {}).variantId);
       return { val, isDef, inst: id ? instanceOfVariant(id) : null };
     });
     const shown = cells.filter(c => c.inst);
-    const mw = Math.max(40, ...shown.map(c => box(c.inst).w)), mh = Math.max(20, ...shown.map(c => box(c.inst).h));
-    const n = Math.max(1, Math.min(4, Math.floor((w + 8) / (mw + 24 + 8))));
-    const cw = (w - (n - 1) * 8) / n, chh = mh + 30 + 34;
-    cells.forEach((c, i) => {
-      const cx = x + (i % n) * (cw + 8), ry = cy + Math.floor(i / n) * (chh + 8);
-      rect(tb, cx, ry, cw, chh, C.tile2, { radius: 14, stroke: c.isDef ? C.accent : null, strokeWidth: 2, name: `cell ${c.val}` });
-      if (c.inst) { c.inst.name = `Exhibit · ${p.name}=${c.val}`; put(tb, c.inst); const bb = box(c.inst); c.inst.x = CORE.round(cx + (cw - bb.w) / 2); c.inst.y = CORE.round(ry + 16 + (mh - bb.h) / 2); }
-      text(tb, c.isDef ? `${c.val} · ${t('col.default')}` : String(c.val), cx, ry + chh - 28, { size: 13, color: c.isDef ? C.accent : C.dim, w: cw, align: 'center' });
+    const mw = Math.max(40, ...shown.map(c => box(c.inst).w));
+    const n = Math.max(1, Math.min(4, Math.floor((w + 8) / (mw + 28 + 8))));
+    const cw = Math.floor((w - (n - 1) * 8) / n);
+    const grid = frame(tb, 'Variants', { dir: 'row', wrap: true, gap: 8, gapY: 8, cw: 'fill' });
+    cells.forEach(c => {
+      const cell = frame(grid, `cell ${c.val}`, { dir: 'column', gap: 12, pad: [16, 8, 12, 8], ai: 'center', fill: C.tile2, radius: 14, stroke: c.isDef ? C.accent : null, strokeWidth: 2, w: cw, hs: 'fix', vs: 'auto' });
+      if (c.inst) { c.inst.name = `Exhibit · ${p.name}=${c.val}`; put(cell, c.inst); setChild(c.inst, 'fix', 'fix'); }
+      txt(cell, c.isDef ? `${c.val} · ${t('col.default')}` : String(c.val), { size: 13, color: c.isDef ? C.accent : C.dim, align: 'center' });
     });
-    cy += Math.ceil(cells.length / n) * (chh + 8) + 8;
   }
   const lines = [];
   spec.propDiffs.forEach(d => {
@@ -675,12 +750,11 @@ async function buildProps(tb, x, y, w, ctx) {
     const c = (d.changes || [])[0];
     lines.push(`${d.combo ? d.prop : d.value} → ${c ? `${c.element} · ${CORE.humanize(c.property)} ${c.from} → ${c.to}` : t('props.noChange')}`);
   });
-  lines.forEach(l => { const tx = text(tb, l, x, cy, { size: 13, color: C.dim, mono: true, w }); cy += textH(tx, l, 13, w, true) + 4; });
-  if (spec.missing.length) {
-    const m = `${t('props.missing')}: ${spec.missing.slice(0, 6).join(' · ')}${spec.missing.length > 6 ? ' …' : ''}`;
-    const tx = text(tb, m, x, cy + 4, { size: 13, color: C.pin, w }); cy += textH(tx, m, 13, w) + 8;
+  if (lines.length) {
+    const col = frame(tb, 'Differences', { dir: 'column', gap: 4, cw: 'fill' });
+    lines.forEach(l => txt(col, l, { size: 13, color: C.dim, fill: true }));
   }
-  return cy;
+  if (spec.missing.length) txt(tb, `${t('props.missing')}: ${spec.missing.slice(0, 6).join(' · ')}${spec.missing.length > 6 ? ' …' : ''}`, { size: 13, color: C.pin, fill: true, name: 'Missing combinations' });
 }
 
 // ---- tuile Layout & spacing
@@ -703,18 +777,17 @@ function containerLines(st, opts) {
   if (st.wrap) o.wrap = true;
   return o;
 }
-/** Liste « Label: valeur » d'attributs ; renvoie le y final. */
-function attrList(tb, x, y, styles, opts, w) {
+/** Liste « Label: valeur » d'attributs dans un parent flex. */
+function attrList(parent, styles, opts) {
+  const col = frame(parent, 'Attributes', { dir: 'column', gap: 4, cw: 'fill' });
   Object.keys(styles || {}).forEach(k => {
     if (/Style$/.test(k)) return;
     const label = t('attr.' + k) !== 'attr.' + k ? t('attr.' + k) : CORE.humanize(k);
     let val = CORE.displayVal(styles[k], opts);
     if (styles[k + 'Style']) val += ` · ${styles[k + 'Style']}`;
-    const str = `${label}: ${val}`;
-    const tx = text(tb, str, x, y, { size: 13, color: C.dim, w, labelLen: label.length + 1 });
-    y += textH(tx, str, 13, w) + 4;
+    txt(col, `${label}: ${val}`, { size: 13, color: C.dim, fill: true, labelLen: label.length + 1 });
   });
-  return y;
+  return col;
 }
 /** Pointe de flèche dont la pointe est en (x, y) ; dir = direction vers laquelle elle pointe. */
 function arrowHead(parent, x, y, dir, color) {
@@ -736,66 +809,72 @@ function dimension(parent, hor, pos, a, b, sizing, label, color) {
 }
 const numOf2 = v => (v && typeof v === 'object' && '$token' in v ? Number(v.value) || 0 : Number(v) || 0);
 
-/** Un panneau par conteneur : copie estompée, contour bleu, bandes de padding (vert) et d'espacement (orange) avec valeurs, cotes, liste dessous. */
-function layoutPanel(tb, spec, root, e, x, y, w, opts) {
-  const src = byId(e.id); if (!src) return y;
+/** Zone de dessin d'un conteneur : copie estompée, contour bleu, bandes de padding (vert) et d'espacement (orange) avec valeurs, cotes. */
+function layoutCanvas(spec, root, e, w, opts) {
+  const src = byId(e.id); if (!src) return null;
   const art = e.id === root.id ? artworkOf(root) : tryCall(src, 'clone');
-  if (!art) return y;
+  if (!art) return null;
   art.name = `Artwork · layout · ${e.name}`;
   const sb = box(src), PAD = 64;
-  const ph = sb.h + 2 * PAD;
-  rect(tb, x, y, w, ph, C.tile2, { radius: 16, name: 'panel' });
-  put(tb, art);
+  const cv = canvas(`Layout · ${e.name}`, w, sb.h + 2 * PAD, { fill: C.tile2, radius: 16 });
+  const x = cv.x, y = cv.y;
+  put(cv, art);
   const ox = CORE.round(x + (w - sb.w) / 2), oy = CORE.round(y + PAD);
   art.x = ox; art.y = oy;
   try { art.opacity = 0.45; } catch (err) { /* noop */ }
   const bw = sb.w, bh = sb.h;
   const st = e.styles || {}, pd = st.padding || {};
   const pt = numOf2(pd.top), pb = numOf2(pd.bottom), ps = numOf2(pd.start), pe = numOf2(pd.end);
-  rect(tb, ox, oy, bw, bh, null, { stroke: C.blue, name: 'node outline' });
-  const band = (bx, by, bbw, bbh, c, nm) => rect(tb, bx, by, bbw, bbh, c, { opacity: 0.4, stroke: c, name: nm });
-  if (pt) { band(ox, oy, bw, pt, C.pad, `padding-top ${pt}`); badge(tb, CORE.round(pt), ox - 18, oy + pt / 2, C.pad); }
-  if (pb) { band(ox, oy + bh - pb, bw, pb, C.pad, `padding-bottom ${pb}`); badge(tb, CORE.round(pb), ox - 18, oy + bh - pb / 2, C.pad); }
-  if (ps) { band(ox, oy, ps, bh, C.pad, `padding-start ${ps}`); badge(tb, CORE.round(ps), ox + ps / 2, oy - 18, C.pad); }
-  if (pe) { band(ox + bw - pe, oy, pe, bh, C.pad, `padding-end ${pe}`); badge(tb, CORE.round(pe), ox + bw - pe / 2, oy - 18, C.pad); }
+  rect(cv, ox, oy, bw, bh, null, { stroke: C.blue, name: 'node outline' });
+  const band = (bx, by, bbw, bbh, c, nm) => rect(cv, bx, by, bbw, bbh, c, { opacity: 0.4, stroke: c, name: nm });
+  if (pt) { band(ox, oy, bw, pt, C.pad, `padding-top ${pt}`); badge(cv, CORE.round(pt), ox - 18, oy + pt / 2, C.pad); }
+  if (pb) { band(ox, oy + bh - pb, bw, pb, C.pad, `padding-bottom ${pb}`); badge(cv, CORE.round(pb), ox - 18, oy + bh - pb / 2, C.pad); }
+  if (ps) { band(ox, oy, ps, bh, C.pad, `padding-start ${ps}`); badge(cv, CORE.round(ps), ox + ps / 2, oy - 18, C.pad); }
+  if (pe) { band(ox + bw - pe, oy, pe, bh, C.pad, `padding-end ${pe}`); badge(cv, CORE.round(pe), ox + bw - pe / 2, oy - 18, C.pad); }
   const row = st.layoutMode === 'HORIZONTAL';
   if (st.layoutMode && st.layoutMode !== 'GRID') {
     const ch = orderedKids(src).filter(k => !isHidden(k) && !(g(k, 'layoutChild', {}) || {}).absolute);
     for (let i = 0; i < ch.length - 1; i++) {
       const A = box(ch[i]), B = box(ch[i + 1]);
-      if (row && B.x - (A.x + A.w) > 0.5) { const gx = ox + (A.x + A.w - sb.x), gw = B.x - (A.x + A.w); band(gx, oy + pt, gw, bh - pt - pb, C.orange, `gap ${CORE.round(gw)}`); badge(tb, CORE.round(gw), gx + gw / 2, oy + bh + 18, C.orange); }
-      if (!row && B.y - (A.y + A.h) > 0.5) { const gy = oy + (A.y + A.h - sb.y), gh = B.y - (A.y + A.h); band(ox + ps, gy, bw - ps - pe, gh, C.orange, `gap ${CORE.round(gh)}`); badge(tb, CORE.round(gh), ox + bw + 18, gy + gh / 2, C.orange); }
+      if (row && B.x - (A.x + A.w) > 0.5) { const gx = ox + (A.x + A.w - sb.x), gw = B.x - (A.x + A.w); band(gx, oy + pt, gw, bh - pt - pb, C.orange, `gap ${CORE.round(gw)}`); badge(cv, CORE.round(gw), gx + gw / 2, oy + bh + 18, C.orange); }
+      if (!row && B.y - (A.y + A.h) > 0.5) { const gy = oy + (A.y + A.h - sb.y), gh = B.y - (A.y + A.h); band(ox + ps, gy, bw - ps - pe, gh, C.orange, `gap ${CORE.round(gh)}`); badge(cv, CORE.round(gh), ox + bw + 18, gy + gh / 2, C.orange); }
     }
   }
-  dimension(tb, true, oy - 40, ox, ox + bw, st.layoutSizingHorizontal || 'FIXED', CORE.round(bw), C.blue);
-  dimension(tb, false, ox - 44, oy, oy + bh, st.layoutSizingVertical || 'FIXED', CORE.round(bh), C.blue);
+  dimension(cv, true, oy - 40, ox, ox + bw, st.layoutSizingHorizontal || 'FIXED', CORE.round(bw), C.blue);
+  dimension(cv, false, ox - 44, oy, oy + bh, st.layoutSizingVertical || 'FIXED', CORE.round(bh), C.blue);
   if (st.layoutMode) {
-    rect(tb, x + 12, y + 12, 30, 30, C.tile, { radius: 8, name: 'direction' });
-    text(tb, st.layoutMode === 'HORIZONTAL' ? '→' : st.layoutMode === 'VERTICAL' ? '↓' : '▦', x + 20, y + 15, { size: 20, weight: '700', color: C.dim, name: 'direction glyph' });
+    rect(cv, x + 12, y + 12, 30, 30, C.tile, { radius: 8, name: 'direction' });
+    text(cv, st.layoutMode === 'HORIZONTAL' ? '→' : st.layoutMode === 'VERTICAL' ? '↓' : '▦', x + 20, y + 15, { size: 20, weight: '700', color: C.dim, name: 'direction glyph' });
   }
-  let ly = y + ph + 12;
-  text(tb, e.name, x, ly, { size: 14, weight: '700', name: e.name }); ly += 24;
-  return attrList(tb, x, ly, st.layoutMode ? containerLines(st, opts) : { width: st.width, height: st.height, layout: t('layout.none') }, opts, w) + 16;
+  return cv;
 }
 const layoutList = (spec, root) => {
   const flexEls = spec.elements.filter(e => e.styles && e.styles.layoutMode && e.styles.layoutMode !== 'GRID');
   return (flexEls.length ? flexEls : spec.elements.slice(0, 1)).slice(0, 4);
 };
-async function buildLayout(tb, x, y, w, ctx) {
+async function buildLayout(tb, w, ctx) {
   const { spec, root, opts } = ctx;
-  let cy = tileTitle(tb, x, y, t('sec.layoutSpacing'));
-  layoutList(spec, root).forEach(e => { cy = layoutPanel(tb, spec, root, e, x, cy, w, opts); });
-  [[C.pad, t('col.padding')], [C.orange, t('col.gap')], [C.blue, t('legend.size')]].forEach(([c, l], i) => {
-    const lx = x + i * Math.min(110, w / 3);
-    rect(tb, lx, cy + 4, 10, 10, c, { radius: 3, name: 'legend' }); text(tb, l, lx + 16, cy, { size: 13, color: C.dim });
+  tileTitle(tb, t('sec.layoutSpacing'));
+  layoutList(spec, root).forEach(e => {
+    const blk = frame(tb, `Layout ${e.name}`, { dir: 'column', gap: 10, cw: 'fill' });
+    const cv = layoutCanvas(spec, root, e, w, opts);
+    if (cv) { put(blk, cv); setChild(cv, 'fix', 'fix'); }
+    txt(blk, e.name, { size: 14, weight: '700', fill: true, name: e.name });
+    const st = e.styles || {};
+    attrList(blk, st.layoutMode ? containerLines(st, opts) : { width: st.width, height: st.height, layout: t('layout.none') }, opts);
   });
-  return cy + 24;
+  const leg = frame(tb, 'Legend', { dir: 'row', gap: 18, wrap: true, cw: 'fill' });
+  [[C.pad, t('col.padding')], [C.orange, t('col.gap')], [C.blue, t('legend.size')]].forEach(([c, l]) => {
+    const it = frame(leg, `legend ${l}`, { dir: 'row', gap: 6, ai: 'center' });
+    const sw = rect(it, 0, 0, 10, 10, c, { radius: 3, name: 'swatch' }); setChild(sw, 'fix', 'fix');
+    txt(it, l, { size: 13, color: C.dim });
+  });
 }
 
 // ---- tuile Foundations
-async function buildFoundations(tb, x, y, w, ctx) {
+async function buildFoundations(tb, w, ctx) {
   const { spec, opts } = ctx;
-  let cy = tileTitle(tb, x, y, t('sec.foundations'));
+  tileTitle(tb, t('sec.foundations'));
   const seen = new Set(), rows = [];
   spec.styling.forEach(r => {
     const tok = CORE.tokenRef(r.token, r.tokenType, opts.tokenFormat === 'dtcg' ? 'name' : opts.tokenFormat);
@@ -806,34 +885,29 @@ async function buildFoundations(tb, x, y, w, ctx) {
   });
   rows.slice(0, 8).forEach(r => {
     const col = /^#([0-9a-f]{6})/i.exec(r.value);
-    const ix = col ? 30 : 0;
-    if (col) rect(tb, x, cy + 1, 22, 22, '#' + col[1], { radius: 6, stroke: C.line, name: 'swatch' });
-    const l1 = r.raw ? `${r.prop} · raw` : r.name;
-    const tx = text(tb, l1, x + ix, cy, { size: 13, mono: true, color: r.raw ? C.orange : C.ink, w: w - ix, name: l1 });
-    cy += textH(tx, l1, 13, w - ix, true) + 2;
-    const t2 = text(tb, r.value, x + ix, cy, { size: 13, color: C.dim, w: w - ix });
-    cy += textH(t2, r.value, 13, w - ix) + 10;
+    const row = frame(tb, `Value ${r.name || r.prop}`, { dir: 'row', gap: 10, ai: 'start', cw: 'fill' });
+    if (col) { const sw = rect(row, 0, 0, 22, 22, '#' + col[1], { radius: 6, stroke: C.line, name: 'swatch' }); setChild(sw, 'fix', 'fix'); }
+    const body = frame(row, 'Value body', { dir: 'column', gap: 2, cw: 'fill' });
+    txt(body, r.raw ? `${r.prop} · raw` : r.name, { size: 13, mono: true, color: r.raw ? C.orange : C.ink, fill: true });
+    txt(body, r.value, { size: 13, color: C.dim, fill: true });
   });
-  if (rows.length > 8) { text(tb, t('draw.truncated', { n: rows.length - 8 }), x, cy, { size: 13, color: C.dim }); cy += 24; }
+  if (rows.length > 8) txt(tb, t('draw.truncated', { n: rows.length - 8 }), { size: 13, color: C.dim });
   const all = spec.styling.length, tk = spec.styling.filter(r => r.token || r.style).length;
   if (all) {
-    cy += 6;
-    rect(tb, x, cy, w, 8, C.tile2, { radius: 4, name: 'ratio' });
-    if (tk) rect(tb, x, cy, Math.max(4, w * tk / all), 8, C.accent, { radius: 4, name: 'ratio tokens' });
-    if (tk < all) rect(tb, x + w * tk / all, cy, w * (all - tk) / all, 8, C.pin, { radius: tk ? 0 : 4, name: 'ratio raw' });
-    cy += 18;
-    const cap = t('found.ratio', { a: tk, b: all }), tx = text(tb, cap, x, cy, { size: 13, color: C.dim, w }); cy += textH(tx, cap, 13, w);
+    const bar = frame(tb, 'Ratio', { dir: 'row', w, h: 8, fill: C.tile2, radius: 4, clip: true, hs: 'fix', vs: 'fix', cw: 'fill', ch: 'fix' });
+    if (tk) { const a = rect(bar, 0, 0, Math.max(4, w * tk / all), 8, C.accent, { name: 'tokens' }); setChild(a, 'fix', 'fix'); }
+    if (tk < all) { const r2 = rect(bar, 0, 0, w * (all - tk) / all, 8, C.pin, { name: 'raw' }); setChild(r2, 'fix', 'fix'); }
+    txt(tb, t('found.ratio', { a: tk, b: all }), { size: 13, color: C.dim, fill: true });
   }
-  return cy;
 }
 
 // ---- tuile Modes
-async function buildModes(tb, x, y, w, ctx) {
+async function buildModes(tb, w, ctx) {
   const { root, opts } = ctx;
-  let cy = tileTitle(tb, x, y, t('sec.modes'));
+  tileTitle(tb, t('sec.modes'));
   const cat = penpot.library.local.tokens;
   const themeIds = opts.themes;
-  if (!cat || !themeIds || !themeIds.length) return cy;
+  if (!cat || !themeIds || !themeIds.length) return;
   const snap = cat.sets.map(s => ({ id: s.id, active: s.active }));
   const activate = th => { const ids = new Set(th.activeSets.map(s => s.id)); cat.sets.forEach(s => { if (s.active !== ids.has(s.id)) s.active = ids.has(s.id); }); };
   const shots = [];
@@ -850,41 +924,35 @@ async function buildModes(tb, x, y, w, ctx) {
     snap.forEach(s => { const set = cat.getSetById(s.id); if (set && set.active !== s.active) set.active = s.active; });
   }
   const n = Math.min(2, Math.max(1, shots.length));
-  const cw = (w - (n - 1) * 8) / n, mw = Math.max(1, ...shots.map(s => s.nw)), mh = Math.max(1, ...shots.map(s => s.nh));
-  const sc = Math.min(1, (cw - 24) / mw), chh = mh * sc + 40 + 34;
-  shots.forEach((sh, i) => {
-    const cx = x + (i % n) * (cw + 8), ry = cy + Math.floor(i / n) * (chh + 8);
-    const iw = sh.nw * sc, ih = sh.nh * sc;
-    rect(tb, cx, ry, cw, chh, C.tile2, { radius: 14, name: `panel ${sh.name}` });
-    const r = rect(tb, cx + (cw - iw) / 2, ry + 20 + (mh * sc - ih) / 2, iw, ih, null, { name: `Mode · ${sh.name}` });
-    r.fills = [{ fillOpacity: 1, fillImage: sh.img }];
-    text(tb, sh.name, cx, ry + chh - 30, { size: 13, color: C.dim, w: cw, align: 'center' });
+  const cw = Math.floor((w - (n - 1) * 8) / n), mw = Math.max(1, ...shots.map(s => s.nw));
+  const sc = Math.min(1, (cw - 24) / mw);
+  const grid = frame(tb, 'Modes', { dir: 'row', wrap: true, gap: 8, gapY: 8, cw: 'fill' });
+  shots.forEach(sh => {
+    const cell = frame(grid, `panel ${sh.name}`, { dir: 'column', gap: 12, pad: [16, 8, 12, 8], ai: 'center', fill: C.tile2, radius: 14, w: cw, hs: 'fix', vs: 'auto' });
+    const r = rect(cell, 0, 0, sh.nw * sc, sh.nh * sc, null, { name: `Mode · ${sh.name}` });
+    r.fills = [{ fillOpacity: 1, fillImage: sh.img }]; setChild(r, 'fix', 'fix');
+    txt(cell, sh.name, { size: 13, color: C.dim, align: 'center' });
   });
-  return cy + Math.ceil(shots.length / n) * (chh + 8);
 }
 
 // ---- tuile Data contract
-async function buildData(tb, x, y, w, ctx) {
+async function buildData(tb, w, ctx) {
   const { spec, opts } = ctx;
-  let cy = tileTitle(tb, x, y, t('sec.data'));
+  tileTitle(tb, t('sec.data'));
   const data = CORE.toData(spec, opts);
   let str = opts.fileFormat === 'json' ? JSON.stringify(data, null, 2) : CORE.toYAML(data);
   const lines = str.split('\n');
   if (lines.length > 600) str = lines.slice(0, 600).join('\n') + '\n…';
-  const est = lines.slice(0, 601).reduce((a, l) => a + Math.max(1, Math.ceil(l.length * 13 * 0.62 / (w - 28))) * 13 * 1.45, 0);
-  rect(tb, x, cy, w, est + 28, C.tile2, { radius: 14, name: 'code panel' });
-  const tx = text(tb, str, x + 14, cy + 14, { size: 13, color: C.ink, w: w - 28, mono: true, lh: '1.45', name: 'Data' });
-  return cy + textH(tx, str, 13, w - 28, true) + 28 + 14;
+  const panel = frame(tb, 'Code', { dir: 'column', pad: 14, fill: C.tile2, radius: 14, cw: 'fill' });
+  txt(panel, str, { size: 13, color: C.ink, fill: true, mono: true, lh: '1.45', name: 'Data' });
 }
 
 /** Sortie précédente mémorisée sur l'ancre (composant ou jeu de variantes). */
 const PD = 'anatomy.specBoard';
-const pill = (parent, label, x, y, warn) => {
-  const w = Math.ceil(label.length * 7.6) + 28;
-  rect(parent, x, y, w, 30, null, { radius: 15, stroke: warn ? C.pin : '#4A5373', name: `chip ${label}` });
-  text(parent, label, x + 14, y + 6, { size: 13, color: warn ? '#FF9A7A' : '#C8CEE0', name: label });
-  return w + 8;
-};
+function pill(parent, label, warn) {
+  const p = frame(parent, `chip ${label}`, { dir: 'row', pad: [5, 14, 5, 14], radius: 15, stroke: warn ? C.pin : '#4A5373' });
+  txt(p, label, { size: 13, color: warn ? '#FF9A7A' : '#C8CEE0', name: label });
+}
 async function generate(opts) {
   opts = { tiles: 'dark', overwrite: true, ...(opts || {}) };
   Object.assign(C, THEMES[opts.tiles === 'paper' ? 'paper' : 'dark']);
@@ -898,23 +966,18 @@ async function generate(opts) {
     const prev = prevId ? byId(prevId) : null;
     if (prev) { at = { x: prev.x, y: prev.y }; tryCall(prev, 'remove'); }
   }
-  const outer = penpot.createBoard();
-  outer.name = `Spec · ${spec.name}`;
+  ORG.x = at.x; ORG.y = at.y;
+  await probeOrder();
+  const outer = frame(null, `Spec · ${spec.name}`, { dir: 'column', gap: TG, pad: OP, fill: C.paper, radius: 28, w: BW, hs: 'fix', vs: 'auto' });
   outer.x = at.x; outer.y = at.y;
-  outer.resize(BW, 400);
-  outer.fills = [{ fillColor: C.paper, fillOpacity: 1 }];
-  outer.borderRadius = 28;
   // en-tête : titre + pastilles
-  let top = outer.y + OP + 8;
-  const tw = BW - 2 * OP - 16;
-  text(outer, spec.name, outer.x + OP + 8, top, { size: 64, weight: '700', color: '#FFFFFF', w: tw, name: 'Title' });
-  top += estH(spec.name, 64, tw) + 14;
+  const head = frame(outer, 'Header', { dir: 'column', gap: 14, pad: [8, 8, 6, 8], cw: 'fill' });
+  txt(head, spec.name, { size: 64, weight: '700', color: '#FFFFFF', fill: true, name: 'Title' });
   const tokN = spec.styling.filter(r => r.token || r.style).length, rawN = spec.styling.length - tokN;
-  let px = outer.x + OP + 8;
+  const pills = frame(head, 'Chips', { dir: 'row', wrap: true, gap: 8, gapY: 8, cw: 'fill' });
   [[t('kind.' + spec.kind)], [`${spec.size.w} × ${spec.size.h}`], spec.variants.length ? [t('draw.variants', { n: spec.variants.length })] : null,
     [t('draw.elements', { n: spec.elements.length })], [t('draw.tokens', { n: tokN })], rawN ? [t('draw.raw', { n: rawN }), true] : null]
-    .filter(Boolean).forEach(([l, warn]) => { px += pill(outer, l, px, top, warn); });
-  top += 30 + 20;
+    .filter(Boolean).forEach(([l, warn]) => pill(pills, l, warn));
 
   const S = opts.sections || {};
   const ctx = { spec, root, opts };
@@ -939,23 +1002,15 @@ async function generate(opts) {
   if (cur.length) rows.push(cur);
   rows.forEach(r => { r[r.length - 1].span += 12 - r.reduce((a, b) => a + b.span, 0); });
 
-  let rowY = top;
+  let n = 0;
   for (const row of rows) {
-    let x = outer.x + OP, rowH = 0;
-    const made = [];
+    const rf = frame(outer, `Row ${++n}`, { dir: 'row', gap: TG, ai: 'stretch', cw: 'fill' });
     for (const tl of row) {
       const w = spanW(tl.span);
-      const tb = tile(outer, x, rowY, w, tl.name);
-      let bottom = rowY + TP + 60;
-      try { bottom = await tl.build(tb, x + TP, rowY + TP, w - 2 * TP, ctx); } catch (e) { text(tb, `⚠ ${String((e && e.message) || e)}`, x + TP, rowY + TP, { size: 13, color: C.pin, w: w - 2 * TP }); bottom = rowY + TP + 60; }
-      made.push({ tb, w });
-      rowH = Math.max(rowH, bottom - rowY + TP);
-      x += w + TG;
+      const tb = tile(rf, w, tl.name);
+      try { await tl.build(tb, w - 2 * TP, ctx); } catch (e) { txt(tb, `⚠ ${String((e && e.message) || e)}`, { size: 13, color: C.pin, fill: true }); }
     }
-    made.forEach(m => m.tb.resize(m.w, rowH));
-    rowY += rowH + TG;
   }
-  outer.resize(BW, rowY - TG + OP - outer.y);
   try { outer.clipContent = true; } catch (e) { /* noop */ }
   tryCall(anchor, 'setPluginData', PD, outer.id);
   tryCall(outer, 'setPluginData', 'anatomy.source', spec.id);

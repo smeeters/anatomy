@@ -34,4 +34,4 @@ Penpot plugin that draws a component's full spec on the canvas. Available in Eng
 
 ## Version
 
-1.6.2 — manifest format `2`.
+1.7.0 — manifest format `2`.

@@ -26,5 +26,22 @@
 
 <footer class="foot" id="foot"></footer>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="diag" style="display:none;position:fixed;left:0;right:0;bottom:0;z-index:99;background:#E04F27;color:#fff;font:13px/1.4 sans-serif;padding:10px 14px;white-space:pre-wrap"></div>
+<script>
+(function () {
+  var d = [];
+  function show() { var b = document.getElementById('diag'); if (!b) return; b.style.display = 'block'; b.textContent = d.join('\n'); }
+  window.addEventListener('error', function (e) {
+    var t = e.target && (e.target.src || e.target.href);
+    d.push(t && t !== location.href ? 'Resource failed: ' + t : (e.message || 'error') + (e.filename ? ' @' + e.filename.split('/').pop() + ':' + e.lineno : ''));
+    show();
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) { d.push('Promise: ' + (e.reason && e.reason.message || e.reason)); show(); });
+  setTimeout(function () {
+    var m = document.getElementById('menu');
+    if (m && !m.children.length) { d.push('UI script did not start — ' + location.href); show(); }
+  }, 2500);
+})();
+</script>
 </body>
 </html>

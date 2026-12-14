@@ -524,6 +524,7 @@ function instanceOfVariant(id) {
 // ---- auto-layout : chaque tuile et chaque contenu est un board flex ; seules les zones « dessin » (composant + repères,
 // panneau d'espacement) sont des boards fixes à coordonnées absolues, construits à part puis insérés dans la tuile.
 const ORG = { x: 0, y: 0 };
+const FLEXES = [];
 let REV = false; // Penpot peut empiler les enfants flex dans l'ordre inverse : détecté au lancement (probe)
 function flexOn(b, o) {
   let f = null;
@@ -531,16 +532,26 @@ function flexOn(b, o) {
   if (!f) return null;
   const p = Array.isArray(o.pad) ? o.pad : [o.pad || 0, o.pad || 0, o.pad || 0, o.pad || 0];
   const set = (k, v) => { try { f[k] = v; } catch (e) { /* noop */ } };
-  const dir = o.dir || 'column', jc = o.jc || 'start';
-  set('dir', REV ? dir + '-reverse' : dir); set('wrap', o.wrap ? 'wrap' : 'nowrap');
+  set('dir', o.dir || 'column'); set('wrap', o.wrap ? 'wrap' : 'nowrap');
   set('rowGap', o.gapY != null ? o.gapY : (o.gap || 0)); set('columnGap', o.gap || 0);
   set('topPadding', p[0]); set('rightPadding', p[1]); set('bottomPadding', p[2]); set('leftPadding', p[3]);
-  set('alignItems', o.ai || 'start'); set('justifyContent', REV ? ({ start: 'end', end: 'start' }[jc] || jc) : jc);
+  set('alignItems', o.ai || 'start'); set('justifyContent', o.jc || 'start');
   return f;
 }
 /** Réglage de la taille d'un enfant dans un parent flex : 'fill' | 'auto' | 'fix'. */
-function setChild(s, h, v) {
+function applyChild(s, h, v) {
   try { const lc = s.layoutChild; if (!lc) return; if (h) lc.horizontalSizing = h; if (v) lc.verticalSizing = v; } catch (e) { /* noop */ }
+}
+// Construction en deux temps : on crée d'abord tous les calques (sans layout), puis on active les auto-layouts du plus profond au plus haut,
+// puis les tailles des enfants. Penpot ne recalcule ainsi chaque niveau qu'une fois, au lieu de recalculer à chaque calque ajouté.
+const OPS = { flex: [], child: [] };
+let DEFER = false;
+function setChild(s, h, v) { if (DEFER) OPS.child.push(() => applyChild(s, h, v)); else applyChild(s, h, v); }
+function flushOps() {
+  DEFER = false;
+  OPS.flex.reverse().forEach(fn => { try { fn(); } catch (e) { /* noop */ } });
+  OPS.child.forEach(fn => { try { fn(); } catch (e) { /* noop */ } });
+  OPS.flex.length = 0; OPS.child.length = 0;
 }
 /** Board flex. o : dir, gap, gapY, pad, ai, jc, wrap, fill, radius, stroke, w, h, hs/vs (taille propre : 'fix'|'auto'), cw/ch (comme enfant : 'fill'|'auto'|'fix'). */
 function frame(parent, name, o) {
@@ -553,8 +564,11 @@ function frame(parent, name, o) {
   if (o.stroke) b.strokes = [{ strokeColor: o.stroke, strokeOpacity: 1, strokeWidth: o.strokeWidth || 1, strokeAlignment: 'inner', strokeStyle: 'solid' }];
   try { b.clipContent = !!o.clip; } catch (e) { /* noop */ }
   if (parent) put(parent, b);
-  flexOn(b, o);
-  try { b.horizontalSizing = o.hs || 'auto'; b.verticalSizing = o.vs || 'auto'; } catch (e) { /* noop */ }
+  const lay = () => {
+    if (flexOn(b, o)) FLEXES.push(b);
+    try { b.horizontalSizing = o.hs || 'auto'; b.verticalSizing = o.vs || 'auto'; } catch (e) { /* noop */ }
+  };
+  if (DEFER) OPS.flex.push(lay); else lay();
   if (parent && (o.cw || o.ch)) setChild(b, o.cw, o.ch);
   return b;
 }
@@ -608,8 +622,8 @@ function pinFlex(parent, n) {
 }
 
 // ---- tuiles
-function tile(row, w, name) {
-  return frame(row, name, { dir: 'column', gap: 14, pad: TP, fill: C.tile, radius: RADIUS, w, hs: 'fix', vs: 'auto', ch: 'fill' });
+function tile(parent, w, name) {
+  return frame(parent, name, { dir: 'column', gap: 14, pad: TP, fill: C.tile, radius: RADIUS, w, hs: 'fix', vs: 'auto', cw: 'fill' });
 }
 function tileTitle(tb, label) {
   const r = frame(tb, 'Tile title', { dir: 'row', gap: 10, ai: 'center' });
@@ -705,9 +719,10 @@ async function buildHero(tb, w, ctx) {
 async function buildElements(tb, w, ctx) {
   const { spec, opts } = ctx;
   tileTitle(tb, t('sec.elements'));
+  const grid = frame(tb, 'Elements', { dir: 'row', wrap: true, gap: 24, gapY: 18, cw: 'fill' });
+  const ew = Math.floor((w - 24) / 2);
   spec.elements.forEach((e, i) => {
-    if (i) { const r = rect(tb, 0, 0, 10, 1, C.line, { name: 'rule' }); setChild(r, 'fill', 'fix'); }
-    const row = frame(tb, `Element ${e.n}`, { dir: 'row', gap: 10, ai: 'start', cw: 'fill' });
+    const row = frame(grid, `Element ${e.n}`, { dir: 'row', gap: 10, ai: 'start', w: ew, hs: 'fix', vs: 'auto' });
     pinFlex(row, e.n);
     const col = frame(row, 'Element body', { dir: 'column', gap: 4, cw: 'fill' });
     txt(col, e.name, { size: 14, weight: '700', fill: true, name: e.name });
@@ -735,8 +750,7 @@ async function buildProps(tb, w, ctx) {
     });
     const shown = cells.filter(c => c.inst);
     const mw = Math.max(40, ...shown.map(c => box(c.inst).w));
-    const n = Math.max(1, Math.min(4, Math.floor((w + 8) / (mw + 28 + 8))));
-    const cw = Math.floor((w - (n - 1) * 8) / n);
+    const cw = Math.max(120, Math.ceil(mw) + 32);
     const grid = frame(tb, 'Variants', { dir: 'row', wrap: true, gap: 8, gapY: 8, cw: 'fill' });
     cells.forEach(c => {
       const cell = frame(grid, `cell ${c.val}`, { dir: 'column', gap: 12, pad: [16, 8, 12, 8], ai: 'center', fill: C.tile2, radius: 14, stroke: c.isDef ? C.accent : null, strokeWidth: 2, w: cw, hs: 'fix', vs: 'auto' });
@@ -856,12 +870,16 @@ async function buildLayout(tb, w, ctx) {
   const { spec, root, opts } = ctx;
   tileTitle(tb, t('sec.layoutSpacing'));
   layoutList(spec, root).forEach(e => {
-    const blk = frame(tb, `Layout ${e.name}`, { dir: 'column', gap: 10, cw: 'fill' });
-    const cv = layoutCanvas(spec, root, e, w, opts);
+    const sbw = box(byId(e.id) || root).w;
+    const cvw = Math.min(w, Math.max(320, sbw + 2 * 64));
+    const sideBySide = cvw <= w * 0.62;
+    const blk = frame(tb, `Layout ${e.name}`, { dir: sideBySide ? 'row' : 'column', gap: 24, cw: 'fill' });
+    const cv = layoutCanvas(spec, root, e, cvw, opts);
     if (cv) { put(blk, cv); setChild(cv, 'fix', 'fix'); }
-    txt(blk, e.name, { size: 14, weight: '700', fill: true, name: e.name });
+    const info = frame(blk, 'Container info', { dir: 'column', gap: 10, cw: 'fill' });
+    txt(info, e.name, { size: 14, weight: '700', fill: true, name: e.name });
     const st = e.styles || {};
-    attrList(blk, st.layoutMode ? containerLines(st, opts) : { width: st.width, height: st.height, layout: t('layout.none') }, opts);
+    attrList(info, st.layoutMode ? containerLines(st, opts) : { width: st.width, height: st.height, layout: t('layout.none') }, opts);
   });
   const leg = frame(tb, 'Legend', { dir: 'row', gap: 18, wrap: true, cw: 'fill' });
   [[C.pad, t('col.padding')], [C.orange, t('col.gap')], [C.blue, t('legend.size')]].forEach(([c, l]) => {
@@ -883,15 +901,17 @@ async function buildFoundations(tb, w, ctx) {
     if (seen.has(key)) return; seen.add(key);
     rows.push({ name, prop: r.property, value: String(r.value == null ? '' : r.value), raw: !name });
   });
-  rows.slice(0, 8).forEach(r => {
+  const vgrid = frame(tb, 'Values', { dir: 'row', wrap: true, gap: 20, gapY: 14, cw: 'fill' });
+  const vw = Math.floor((w - 2 * 20) / 3);
+  rows.slice(0, 18).forEach(r => {
     const col = /^#([0-9a-f]{6})/i.exec(r.value);
-    const row = frame(tb, `Value ${r.name || r.prop}`, { dir: 'row', gap: 10, ai: 'start', cw: 'fill' });
+    const row = frame(vgrid, `Value ${r.name || r.prop}`, { dir: 'row', gap: 10, ai: 'start', w: vw, hs: 'fix', vs: 'auto' });
     if (col) { const sw = rect(row, 0, 0, 22, 22, '#' + col[1], { radius: 6, stroke: C.line, name: 'swatch' }); setChild(sw, 'fix', 'fix'); }
     const body = frame(row, 'Value body', { dir: 'column', gap: 2, cw: 'fill' });
     txt(body, r.raw ? `${r.prop} · raw` : r.name, { size: 13, mono: true, color: r.raw ? C.orange : C.ink, fill: true });
     txt(body, r.value, { size: 13, color: C.dim, fill: true });
   });
-  if (rows.length > 8) txt(tb, t('draw.truncated', { n: rows.length - 8 }), { size: 13, color: C.dim });
+  if (rows.length > 18) txt(tb, t('draw.truncated', { n: rows.length - 18 }), { size: 13, color: C.dim });
   const all = spec.styling.length, tk = spec.styling.filter(r => r.token || r.style).length;
   if (all) {
     const bar = frame(tb, 'Ratio', { dir: 'row', w, h: 8, fill: C.tile2, radius: 4, clip: true, hs: 'fix', vs: 'fix', cw: 'fill', ch: 'fix' });
@@ -923,9 +943,8 @@ async function buildModes(tb, w, ctx) {
   } finally {
     snap.forEach(s => { const set = cat.getSetById(s.id); if (set && set.active !== s.active) set.active = s.active; });
   }
-  const n = Math.min(2, Math.max(1, shots.length));
-  const cw = Math.floor((w - (n - 1) * 8) / n), mw = Math.max(1, ...shots.map(s => s.nw));
-  const sc = Math.min(1, (cw - 24) / mw);
+  const mw = Math.max(1, ...shots.map(s => s.nw));
+  const sc = Math.min(1, (w / 2 - 40) / mw), cw = Math.ceil(mw * sc) + 40;
   const grid = frame(tb, 'Modes', { dir: 'row', wrap: true, gap: 8, gapY: 8, cw: 'fill' });
   shots.forEach(sh => {
     const cell = frame(grid, `panel ${sh.name}`, { dir: 'column', gap: 12, pad: [16, 8, 12, 8], ai: 'center', fill: C.tile2, radius: 14, w: cw, hs: 'fix', vs: 'auto' });
@@ -967,7 +986,9 @@ async function generate(opts) {
     if (prev) { at = { x: prev.x, y: prev.y }; tryCall(prev, 'remove'); }
   }
   ORG.x = at.x; ORG.y = at.y;
+  DEFER = false; FLEXES.length = 0; OPS.flex.length = 0; OPS.child.length = 0;
   await probeOrder();
+  DEFER = true;
   const outer = frame(null, `Spec · ${spec.name}`, { dir: 'column', gap: TG, pad: OP, fill: C.paper, radius: 28, w: BW, hs: 'fix', vs: 'auto' });
   outer.x = at.x; outer.y = at.y;
   // en-tête : titre + pastilles
@@ -981,36 +1002,22 @@ async function generate(opts) {
 
   const S = opts.sections || {};
   const ctx = { spec, root, opts };
-  const rb0 = box(root);
   const tiles = [];
-  if (S.anatomy !== false) {
-    const hs = rb0.w + 110 + 2 * TP > spanW(8) ? 12 : 8;
-    tiles.push({ name: t('sec.anatomy'), span: hs, build: buildHero });
-    tiles.push({ name: t('sec.elements'), span: hs === 12 ? 12 : 4, build: buildElements });
+  if (S.anatomy !== false) { tiles.push({ name: t('sec.anatomy'), build: buildHero }); tiles.push({ name: t('sec.elements'), build: buildElements }); }
+  if (S.props !== false && spec.props.length) tiles.push({ name: t('sec.props'), build: buildProps });
+  if (S.layout !== false) tiles.push({ name: t('sec.layoutSpacing'), build: buildLayout });
+  if (S.foundations) tiles.push({ name: t('sec.foundations'), build: buildFoundations });
+  if (S.modes && opts.themes && opts.themes.length) tiles.push({ name: t('sec.modes'), build: buildModes });
+  if (S.data) tiles.push({ name: t('sec.data'), build: buildData });
+  // mode vertical : une tuile pleine largeur par section, empilées
+  const FULLW = BW - 2 * OP;
+  for (const tl of tiles) {
+    const tb = tile(outer, FULLW, tl.name);
+    try { await tl.build(tb, FULLW - 2 * TP, ctx); } catch (e) { txt(tb, `⚠ ${String((e && e.message) || e)}`, { size: 13, color: C.pin, fill: true }); }
   }
-  if (S.props !== false && spec.props.length) tiles.push({ name: t('sec.props'), span: 5, build: buildProps });
-  if (S.layout !== false) {
-    const need = Math.max(...layoutList(spec, root).map(e => (box(byId(e.id) || root).w)), 100) + 2 * 64 + 2 * TP;
-    tiles.push({ name: t('sec.layoutSpacing'), span: spanFor(need, [4, 5, 6, 8, 12]), build: buildLayout });
-  }
-  if (S.foundations) tiles.push({ name: t('sec.foundations'), span: 3, build: buildFoundations });
-  if (S.modes && opts.themes && opts.themes.length) tiles.push({ name: t('sec.modes'), span: spanFor(rb0.w + 48 + 2 * TP, [4, 6, 8, 12]), build: buildModes });
-  if (S.data) tiles.push({ name: t('sec.data'), span: 8, build: buildData });
-  // répartition en lignes de 12 colonnes
-  const rows = []; let cur = [], sum = 0;
-  tiles.forEach(tl => { if (sum + tl.span > 12) { rows.push(cur); cur = []; sum = 0; } cur.push(tl); sum += tl.span; });
-  if (cur.length) rows.push(cur);
-  rows.forEach(r => { r[r.length - 1].span += 12 - r.reduce((a, b) => a + b.span, 0); });
-
-  let n = 0;
-  for (const row of rows) {
-    const rf = frame(outer, `Row ${++n}`, { dir: 'row', gap: TG, ai: 'stretch', cw: 'fill' });
-    for (const tl of row) {
-      const w = spanW(tl.span);
-      const tb = tile(rf, w, tl.name);
-      try { await tl.build(tb, w - 2 * TP, ctx); } catch (e) { txt(tb, `⚠ ${String((e && e.message) || e)}`, { size: 13, color: C.pin, fill: true }); }
-    }
-  }
+  flushOps();
+  // si Penpot empile les enfants flex à l'envers, on inverse l'ordre des calques de chaque board flex
+  if (REV) FLEXES.forEach(fb => { const ch = kids(fb).slice(); for (let i = ch.length - 1; i >= 0; i--) tryCall(ch[i], 'bringToFront'); });
   try { outer.clipContent = true; } catch (e) { /* noop */ }
   tryCall(anchor, 'setPluginData', PD, outer.id);
   tryCall(outer, 'setPluginData', 'anatomy.source', spec.id);

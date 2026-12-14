@@ -524,7 +524,7 @@ function instanceOfVariant(id) {
 // ---- auto-layout : chaque tuile et chaque contenu est un board flex ; seules les zones « dessin » (composant + repères,
 // panneau d'espacement) sont des boards fixes à coordonnées absolues, construits à part puis insérés dans la tuile.
 const ORG = { x: 0, y: 0 };
-const FLEXES = [];
+const FLEXES = [], FILLTX = [];
 let REV = false; // Penpot peut empiler les enfants flex dans l'ordre inverse : détecté au lancement (probe)
 function flexOn(b, o) {
   let f = null;
@@ -547,6 +547,13 @@ function applyChild(s, h, v) {
 const OPS = { flex: [], child: [] };
 let DEFER = false;
 function setChild(s, h, v) { if (DEFER) OPS.child.push(() => applyChild(s, h, v)); else applyChild(s, h, v); }
+/** Les textes « fill » ont été créés avant que leur largeur soit connue : on force Penpot à recalculer leur hauteur une fois les layouts posés. */
+async function settleText() {
+  await new Promise(r => setTimeout(r, 200));
+  FILLTX.forEach(tx => { try { tx.growType = 'fixed'; tx.growType = 'auto-height'; } catch (e) { /* noop */ } });
+  FILLTX.length = 0;
+  await new Promise(r => setTimeout(r, 120));
+}
 function flushOps() {
   DEFER = false;
   OPS.flex.reverse().forEach(fn => { try { fn(); } catch (e) { /* noop */ } });
@@ -595,12 +602,14 @@ function txt(parent, str, o) {
   try { tx.fills = [{ fillColor: o.color || C.ink, fillOpacity: 1 }]; } catch (e) { /* noop */ }
   if (o.lh) { try { tx.lineHeight = String(o.lh); } catch (e) { /* noop */ } }
   if (o.ls) { try { tx.letterSpacing = String(o.ls); } catch (e) { /* noop */ } }
-  try { tx.growType = o.fill ? 'auto-height' : 'auto-width'; } catch (e) { /* noop */ }
+  if (o.w) { try { tx.growType = 'auto-height'; tx.resize(o.w, tx.height || 20); } catch (e) { /* noop */ } }
+  else { try { tx.growType = o.fill ? 'auto-height' : 'auto-width'; } catch (e) { /* noop */ } }
+  if (o.fill) FILLTX.push(tx);
   if (o.align) { try { tx.align = o.align; } catch (e) { /* noop */ } }
   if (o.labelLen) { try { tx.getRange(0, o.labelLen).fills = [{ fillColor: C.ink, fillOpacity: 1 }]; } catch (e) { /* noop */ } }
   if (o.dimLen) { try { tx.getRange(0, o.dimLen).fills = [{ fillColor: C.dim, fillOpacity: 1 }]; } catch (e) { /* noop */ } }
   if (o.name) tx.name = o.name;
-  if (o.fill) setChild(tx, 'fill', 'auto'); else setChild(tx, 'auto', 'auto');
+  if (o.w) setChild(tx, 'fix', 'auto'); else if (o.fill) setChild(tx, 'fill', 'auto'); else setChild(tx, 'auto', 'auto');
   return tx;
 }
 /** Teste l'ordre réel des enfants d'un board flex (le dernier ajouté doit se retrouver en dernier). */
@@ -857,10 +866,28 @@ function layoutCanvas(spec, root, e, w, opts) {
   dimension(cv, true, oy - 40, ox, ox + bw, st.layoutSizingHorizontal || 'FIXED', CORE.round(bw), C.blue);
   dimension(cv, false, ox - 44, oy, oy + bh, st.layoutSizingVertical || 'FIXED', CORE.round(bh), C.blue);
   if (st.layoutMode) {
-    rect(cv, x + 12, y + 12, 30, 30, C.tile, { radius: 8, name: 'direction' });
-    text(cv, st.layoutMode === 'HORIZONTAL' ? '→' : st.layoutMode === 'VERTICAL' ? '↓' : '▦', x + 20, y + 15, { size: 20, weight: '700', color: C.dim, name: 'direction glyph' });
+    rect(cv, x + 12, y + 12, 34, 34, C.tile, { radius: 8, name: 'direction' });
+    dirIcon(cv, st.layoutMode, x + 17, y + 17, 24);
   }
   return cv;
+}
+// Icônes Material Symbols (viewBox 0 -960 960 960) : flèche droite, flèche bas, grille
+const DIR_ICONS = {
+  HORIZONTAL: 'M686-450H160v-60h526L438-758l42-42 320 320-320 320-42-42 248-248Z',
+  VERTICAL: 'M450-800v526L202-522l-42 42 320 320 320-320-42-42-248 248v-526h-60Z',
+  GRID: 'M120-510v-330h330v330H120Zm0 390v-330h330v330H120Zm390-390v-330h330v330H510Zm0 390v-330h330v330H510ZM180-570h210v-210H180v210Zm390 0h210v-210H570v210Zm0 390h210v-210H570v210Zm-390 0h210v-210H180v210Zm390-390Zm0 180Zm-180 0Zm0-180Z',
+};
+function dirIcon(parent, mode, x, y, size) {
+  const d = DIR_ICONS[mode] || DIR_ICONS.GRID;
+  const color = C.dim;
+  try {
+    const sh = penpot.createShapeFromSvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 -960 960 960"><path d="${d}" fill="${color}"/></svg>`);
+    if (!sh) return null;
+    put(parent, sh); sh.name = 'direction icon';
+    try { sh.resize(size, size); } catch (e) { /* noop */ }
+    sh.x = x; sh.y = y;
+    return sh;
+  } catch (e) { return null; }
 }
 const layoutList = (spec, root) => {
   const flexEls = spec.elements.filter(e => e.styles && e.styles.layoutMode && e.styles.layoutMode !== 'GRID');
@@ -986,14 +1013,14 @@ async function generate(opts) {
     if (prev) { at = { x: prev.x, y: prev.y }; tryCall(prev, 'remove'); }
   }
   ORG.x = at.x; ORG.y = at.y;
-  DEFER = false; FLEXES.length = 0; OPS.flex.length = 0; OPS.child.length = 0;
+  DEFER = false; FILLTX.length = 0; FLEXES.length = 0; OPS.flex.length = 0; OPS.child.length = 0;
   await probeOrder();
   DEFER = true;
   const outer = frame(null, `Spec · ${spec.name}`, { dir: 'column', gap: TG, pad: OP, fill: C.paper, radius: 28, w: BW, hs: 'fix', vs: 'auto' });
   outer.x = at.x; outer.y = at.y;
   // en-tête : titre + pastilles
   const head = frame(outer, 'Header', { dir: 'column', gap: 14, pad: [8, 8, 6, 8], cw: 'fill' });
-  txt(head, spec.name, { size: 64, weight: '700', color: '#FFFFFF', fill: true, name: 'Title' });
+  txt(head, spec.name, { size: 64, weight: '700', color: '#FFFFFF', w: BW - 2 * OP - 16, name: 'Title' });
   const tokN = spec.styling.filter(r => r.token || r.style).length, rawN = spec.styling.length - tokN;
   const pills = frame(head, 'Chips', { dir: 'row', wrap: true, gap: 8, gapY: 8, cw: 'fill' });
   [[t('kind.' + spec.kind)], [`${spec.size.w} × ${spec.size.h}`], spec.variants.length ? [t('draw.variants', { n: spec.variants.length })] : null,
@@ -1016,6 +1043,7 @@ async function generate(opts) {
     try { await tl.build(tb, FULLW - 2 * TP, ctx); } catch (e) { txt(tb, `⚠ ${String((e && e.message) || e)}`, { size: 13, color: C.pin, fill: true }); }
   }
   flushOps();
+  await settleText();
   // si Penpot empile les enfants flex à l'envers, on inverse l'ordre des calques de chaque board flex
   if (REV) FLEXES.forEach(fb => { const ch = kids(fb).slice(); for (let i = ch.length - 1; i >= 0; i--) tryCall(ch[i], 'bringToFront'); });
   try { outer.clipContent = true; } catch (e) { /* noop */ }

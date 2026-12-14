@@ -104,7 +104,7 @@ function renderBar() {
 async function generate() {
   if (S.busy || !(S.sel && S.sel.count)) return;
   S.busy = true; renderFoot();
-  try { const r = await call('generate', { opts: S.opts }, 180000); toast(t('gen.done', { n: r.elements })); }
+  try { const r = await call('generate', { opts: S.opts }, 180000); toast(t('gen.done', { n: r.elements }) + (r.ms ? ` · ${(r.ms / 1000).toFixed(1)} s` : '')); if (r.timings) console.log(r.timings.join(' | ')); }
   catch (e) { toast('⚠ ' + trErr(e.message)); console.error(e); }
   finally { S.busy = false; renderFoot(); }
 }

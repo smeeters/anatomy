@@ -612,6 +612,12 @@ function txt(parent, str, o) {
   if (o.w) setChild(tx, 'fix', 'auto'); else if (o.fill) setChild(tx, 'fill', 'auto'); else setChild(tx, 'auto', 'auto');
   return tx;
 }
+/** Texte unique multi-couleurs : ranges = [[début, fin, couleur], …]. Un seul calque au lieu d'un par fragment (la création de texte est le poste le plus lent). */
+function rich(parent, str, o, ranges) {
+  const tx = txt(parent, str, o);
+  if (tx) (ranges || []).forEach(([a, b, c]) => { if (b > a) { try { tx.getRange(a, b).fills = [{ fillColor: c, fillOpacity: 1 }]; } catch (e) { /* noop */ } } });
+  return tx;
+}
 /** Teste l'ordre réel des enfants d'un board flex (le dernier ajouté doit se retrouver en dernier). */
 async function probeOrder() {
   REV = false;
@@ -662,13 +668,17 @@ function chipsOf(e, opts) {
   if (s.borderColor) add('stroke', s.borderColor);
   return out.slice(0, 8);
 }
-function tags(parent, items) {
-  const wrap = frame(parent, 'Tags', { dir: 'row', wrap: true, gap: 6, gapY: 6, cw: 'fill' });
-  items.forEach(([k, v, tok]) => {
-    const tg = frame(wrap, `tag ${k}`, { dir: 'row', pad: [3, 9, 3, 9], fill: C.tile2, radius: 7, stroke: tok ? C.accent : null });
-    txt(tg, `${k} ${v}`, { size: 13, mono: true, dimLen: k.length + 1, name: `${k} ${v}` });
+/** Tags d'un élément en un seul texte : clés en gris, valeurs liées à un token en couleur d'accent. */
+function tagLines(items) {
+  let str = '', ranges = [];
+  items.forEach(([k, v, tok], i) => {
+    if (i) str += '    ';
+    ranges.push([str.length, str.length + k.length, C.dim]);
+    str += k + ' ';
+    if (tok) ranges.push([str.length, str.length + v.length, C.accent]);
+    str += v;
   });
-  return wrap;
+  return { str, ranges };
 }
 
 // ---- tuile Anatomy (composant agrandi, repères à traits droits)
@@ -738,8 +748,9 @@ async function buildElements(tb, w, ctx) {
     let sub = `${t('role.' + e.role) !== 'role.' + e.role ? t('role.' + e.role) : e.role} · ${e.box.w} × ${e.box.h}`;
     if (e.text) sub = `“${e.text.slice(0, 28)}” · ${sub}`;
     else if (e.component) sub = `${e.component} · ${sub}`;
-    txt(col, sub, { size: 13, color: C.dim, fill: true });
-    tags(col, chipsOf(e, opts));
+    const tg = tagLines(chipsOf(e, opts));
+    const off = sub.length + 1;
+    rich(col, sub + '\n' + tg.str, { size: 13, color: C.ink, fill: true, lh: '1.5' }, [[0, sub.length, C.dim]].concat(tg.ranges.map(([x, y, c]) => [x + off, y + off, c])));
   });
 }
 
@@ -800,18 +811,21 @@ function containerLines(st, opts) {
   if (st.wrap) o.wrap = true;
   return o;
 }
-/** Liste « Label: valeur » d'attributs dans un parent flex. */
+/** Liste « Label: valeur » d'attributs : un seul texte, libellés en couleur d'encre. */
 function attrList(parent, styles, opts) {
-  const col = frame(parent, 'Attributes', { dir: 'column', gap: 4, cw: 'fill' });
+  let str = '', ranges = [];
   Object.keys(styles || {}).forEach(k => {
     if (/Style$/.test(k)) return;
     const label = t('attr.' + k) !== 'attr.' + k ? t('attr.' + k) : CORE.humanize(k);
     let val = CORE.displayVal(styles[k], opts);
     if (styles[k + 'Style']) val += ` · ${styles[k + 'Style']}`;
-    txt(col, `${label}: ${val}`, { size: 13, color: C.dim, fill: true, labelLen: label.length + 1 });
+    if (str) str += '\n';
+    ranges.push([str.length, str.length + label.length + 1, C.ink]);
+    str += `${label}: ${val}`;
   });
-  return col;
+  return rich(parent, str || ' ', { size: 13, color: C.dim, fill: true, lh: '1.55', name: 'Attributes' }, ranges);
 }
+
 /** Pointe de flèche dont la pointe est en (x, y) ; dir = direction vers laquelle elle pointe. */
 function arrowHead(parent, x, y, dir, color) {
   const P = { r: [[x - 5, y - 3], [x, y], [x - 5, y + 3]], l: [[x + 5, y - 3], [x, y], [x + 5, y + 3]], d: [[x - 3, y - 5], [x, y], [x + 3, y - 5]], u: [[x - 3, y + 5], [x, y], [x + 3, y + 5]] }[dir];
@@ -934,9 +948,8 @@ async function buildFoundations(tb, w, ctx) {
     const col = /^#([0-9a-f]{6})/i.exec(r.value);
     const row = frame(vgrid, `Value ${r.name || r.prop}`, { dir: 'row', gap: 10, ai: 'start', w: vw, hs: 'fix', vs: 'auto' });
     if (col) { const sw = rect(row, 0, 0, 22, 22, '#' + col[1], { radius: 6, stroke: C.line, name: 'swatch' }); setChild(sw, 'fix', 'fix'); }
-    const body = frame(row, 'Value body', { dir: 'column', gap: 2, cw: 'fill' });
-    txt(body, r.raw ? `${r.prop} · raw` : r.name, { size: 13, mono: true, color: r.raw ? C.orange : C.ink, fill: true });
-    txt(body, r.value, { size: 13, color: C.dim, fill: true });
+    const l1 = r.raw ? `${r.prop} · raw` : r.name;
+    rich(row, `${l1}\n${r.value}`, { size: 13, color: C.dim, fill: true, lh: '1.45', name: l1 }, [[0, l1.length, r.raw ? C.orange : C.ink]]);
   });
   if (rows.length > 18) txt(tb, t('draw.truncated', { n: rows.length - 18 }), { size: 13, color: C.dim });
   const all = spec.styling.length, tk = spec.styling.filter(r => r.token || r.style).length;
@@ -1002,7 +1015,9 @@ function pill(parent, label, warn) {
 async function generate(opts) {
   opts = { tiles: 'dark', overwrite: true, ...(opts || {}) };
   Object.assign(C, THEMES[opts.tiles === 'paper' ? 'paper' : 'dark']);
-  const spec = analyze(opts);
+  const T0 = Date.now(), TM = [];
+  const lap = n => TM.push(`${n} ${((Date.now() - T0) / 1000).toFixed(1)}s`);
+  const spec = analyze(opts); lap('analyse');
   const root = byId(spec.id);
   const anchor = (spec.kind === 'variant-set' || spec.kind === 'variant') ? (byId(spec.containerId) || root) : root;
   const rb = box(anchor);
@@ -1014,18 +1029,23 @@ async function generate(opts) {
   }
   ORG.x = at.x; ORG.y = at.y;
   DEFER = false; FILLTX.length = 0; FLEXES.length = 0; OPS.flex.length = 0; OPS.child.length = 0;
-  await probeOrder();
+  await probeOrder(); lap('probe');
   DEFER = true;
   const outer = frame(null, `Spec · ${spec.name}`, { dir: 'column', gap: TG, pad: OP, fill: C.paper, radius: 28, w: BW, hs: 'fix', vs: 'auto' });
   outer.x = at.x; outer.y = at.y;
   // en-tête : titre + pastilles
-  const head = frame(outer, 'Header', { dir: 'column', gap: 14, pad: [8, 8, 6, 8], cw: 'fill' });
-  txt(head, spec.name, { size: 64, weight: '700', color: '#FFFFFF', w: BW - 2 * OP - 16, name: 'Title' });
+  const titleW = BW - 2 * OP - 16;
+  const titleLines = Math.max(1, Math.ceil(String(spec.name).length * 64 * 0.6 / titleW));
+  const titleH = titleLines * 78;
+  const head = frame(outer, 'Header', { dir: 'column', gap: 14, pad: [8, 8, 6, 8], w: BW - 2 * OP, h: titleH + 14 + 26 + 14, hs: 'fix', vs: 'fix', cw: 'fill', ch: 'fix' });
+  const title = txt(head, spec.name, { size: 64, weight: '700', color: '#FFFFFF', name: 'Title' });
+  if (title) { try { title.growType = 'fixed'; title.resize(titleW, titleH); } catch (e) { /* noop */ } setChild(title, 'fix', 'fix'); }
   const tokN = spec.styling.filter(r => r.token || r.style).length, rawN = spec.styling.length - tokN;
-  const pills = frame(head, 'Chips', { dir: 'row', wrap: true, gap: 8, gapY: 8, cw: 'fill' });
-  [[t('kind.' + spec.kind)], [`${spec.size.w} × ${spec.size.h}`], spec.variants.length ? [t('draw.variants', { n: spec.variants.length })] : null,
-    [t('draw.elements', { n: spec.elements.length })], [t('draw.tokens', { n: tokN })], rawN ? [t('draw.raw', { n: rawN }), true] : null]
-    .filter(Boolean).forEach(([l, warn]) => pill(pills, l, warn));
+  const parts = [t('kind.' + spec.kind), `${spec.size.w} × ${spec.size.h}`, spec.variants.length ? t('draw.variants', { n: spec.variants.length }) : null,
+    t('draw.elements', { n: spec.elements.length }), t('draw.tokens', { n: tokN })].filter(Boolean);
+  let meta = parts.join('   ·   '), mr = [];
+  if (rawN) { const raw = t('draw.raw', { n: rawN }); mr.push([meta.length + 7, meta.length + 7 + raw.length, '#FF9A7A']); meta += '   ·   ' + raw; }
+  rich(head, meta, { size: 14, color: '#C8CEE0', name: 'Meta' }, mr);
 
   const S = opts.sections || {};
   const ctx = { spec, root, opts };
@@ -1040,17 +1060,18 @@ async function generate(opts) {
   const FULLW = BW - 2 * OP;
   for (const tl of tiles) {
     const tb = tile(outer, FULLW, tl.name);
-    try { await tl.build(tb, FULLW - 2 * TP, ctx); } catch (e) { txt(tb, `⚠ ${String((e && e.message) || e)}`, { size: 13, color: C.pin, fill: true }); }
+    try { await tl.build(tb, FULLW - 2 * TP, ctx); lap(tl.name); } catch (e) { txt(tb, `⚠ ${String((e && e.message) || e)}`, { size: 13, color: C.pin, fill: true }); }
   }
-  flushOps();
-  await settleText();
+  flushOps(); lap('layouts');
+  await settleText(); lap('textes');
   // si Penpot empile les enfants flex à l'envers, on inverse l'ordre des calques de chaque board flex
   if (REV) FLEXES.forEach(fb => { const ch = kids(fb).slice(); for (let i = ch.length - 1; i >= 0; i--) tryCall(ch[i], 'bringToFront'); });
   try { outer.clipContent = true; } catch (e) { /* noop */ }
   tryCall(anchor, 'setPluginData', PD, outer.id);
   tryCall(outer, 'setPluginData', 'anatomy.source', spec.id);
   try { penpot.viewport.zoomIntoView([anchor, outer]); } catch (e) { /* noop */ }
-  return { id: outer.id, elements: spec.elements.length };
+  try { console.log('[anatomy] ' + TM.join(' | ')); } catch (e) { /* noop */ }
+  return { id: outer.id, elements: spec.elements.length, ms: Date.now() - T0, timings: TM };
 }
 
 // ---------------------------------------------------------------- messages

@@ -500,7 +500,15 @@ function badge(parent, label, cx, cy, color) {
   return chip(parent, s, cx - w / 2, cy - 10, w, 20, color, 5, 13, s);
 }
 const estH = (str, size, w) => Math.max(1, Math.ceil(String(str).length * size * 0.52 / w)) * size * 1.35;
-const textH = (tx, str, size, w) => { const h = tx && Number(tx.height); return h > 0 ? h : estH(str, size, w); };
+/** Hauteur d'un texte : la lecture de tx.height est peu fiable juste après création, on prend le max avec une estimation par ligne. */
+const textH = (tx, str, size, w, mono) => {
+  const cw = size * (mono ? 0.62 : 0.56);
+  const est = String(str).split('\n').reduce((a, l) => a + Math.max(1, Math.ceil(l.length * cw / Math.max(20, w))), 0) * size * 1.45;
+  const h = tx && Number(tx.height);
+  return Math.max(est, h > 0 ? h : 0);
+};
+/** Dimensions (px) d'un PNG lues dans son en-tête. */
+const pngSize = b => { try { if (!b || b.length < 24) return null; const r = i => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0; const w = r(16), h = r(20); return w > 0 && h > 0 ? { w, h } : null; } catch (e) { return null; } };
 
 function artworkOf(root) {
   let copy = null;
@@ -570,16 +578,20 @@ async function buildHero(tb, x, y, w, ctx) {
   let k = Math.min(4, (w - 110) / Math.max(1, b.w), 300 / Math.max(1, b.h));
   k = k >= 1.5 ? Math.floor(k * 2) / 2 : 1;
   const topPad = 84;
-  let art = null, img = null;
+  let art = null, img = null, isz = null;
   if (k > 1) {
-    try { const bytes = await root.export({ type: 'png', scale: k }); img = await penpot.uploadMediaData('anatomy', bytes, 'image/png'); } catch (e) { img = null; }
+    try { const bytes = await root.export({ type: 'png', scale: k }); isz = pngSize(bytes); img = await penpot.uploadMediaData('anatomy', bytes, 'image/png'); } catch (e) { img = null; }
     if (!img) k = 1;
   }
   const aw = b.w * k, ah = b.h * k;
   const stageH = ah + 2 * topPad;
   rect(tb, x, by, w, stageH, C.tile2, { radius: 16, name: 'stage' });
   const ax = CORE.round(x + (w - aw) / 2), ay = CORE.round(by + topPad);
-  if (k > 1) { const r = rect(tb, ax, ay, aw, ah, null, { name: `Artwork · anatomy ×${k}` }); r.fills = [{ fillOpacity: 1, fillImage: img }]; }
+  if (k > 1) {
+    // l'export inclut les ombres : on pose l'image à sa taille réelle, centrée sur la boîte du composant
+    const iw = isz ? isz.w : aw, ih = isz ? isz.h : ah;
+    const r = rect(tb, ax + (aw - iw) / 2, ay + (ah - ih) / 2, iw, ih, null, { name: `Artwork · anatomy ×${k}` }); r.fills = [{ fillOpacity: 1, fillImage: img }];
+  }
   else { art = artworkOf(root); if (art) { art.name = 'Artwork · anatomy'; put(tb, art); art.x = ax; art.y = ay; } }
   const sides = { T: [], B: [] };
   const cy0 = ay + ah / 2;
@@ -616,7 +628,7 @@ async function buildHero(tb, x, y, w, ctx) {
 // ---- tuile Éléments
 async function buildElements(tb, x, y, w, ctx) {
   const { spec, opts } = ctx;
-  let cy = tileTitle(tb, x, y, t('col.element'));
+  let cy = tileTitle(tb, x, y, t('sec.elements'));
   spec.elements.forEach((e, i) => {
     if (i) { rect(tb, x, cy - 8, w, 1, C.line, { name: 'rule' }); cy += 6; }
     pin(tb, e.n, x + 12, cy + 12);
@@ -625,7 +637,7 @@ async function buildElements(tb, x, y, w, ctx) {
     if (e.text) sub = `“${e.text.slice(0, 28)}” · ${sub}`;
     else if (e.component) sub = `${e.component} · ${sub}`;
     const st = text(tb, sub, x + 34, cy + 22, { size: 13, color: C.dim, w: w - 34 });
-    cy += 22 + textH(st, sub, 13, w - 34) + 6;
+    cy += 24 + textH(st, sub, 13, w - 34) + 6;
     cy = flowChips(tb, x + 34, cy, w - 34, chipsOf(e, opts)) + 12;
   });
   return cy;
@@ -663,7 +675,7 @@ async function buildProps(tb, x, y, w, ctx) {
     const c = (d.changes || [])[0];
     lines.push(`${d.combo ? d.prop : d.value} → ${c ? `${c.element} · ${CORE.humanize(c.property)} ${c.from} → ${c.to}` : t('props.noChange')}`);
   });
-  lines.forEach(l => { const tx = text(tb, l, x, cy, { size: 13, color: C.dim, mono: true, w }); cy += textH(tx, l, 13, w) + 4; });
+  lines.forEach(l => { const tx = text(tb, l, x, cy, { size: 13, color: C.dim, mono: true, w }); cy += textH(tx, l, 13, w, true) + 4; });
   if (spec.missing.length) {
     const m = `${t('props.missing')}: ${spec.missing.slice(0, 6).join(' · ')}${spec.missing.length > 6 ? ' …' : ''}`;
     const tx = text(tb, m, x, cy + 4, { size: 13, color: C.pin, w }); cy += textH(tx, m, 13, w) + 8;
@@ -798,7 +810,7 @@ async function buildFoundations(tb, x, y, w, ctx) {
     if (col) rect(tb, x, cy + 1, 22, 22, '#' + col[1], { radius: 6, stroke: C.line, name: 'swatch' });
     const l1 = r.raw ? `${r.prop} · raw` : r.name;
     const tx = text(tb, l1, x + ix, cy, { size: 13, mono: true, color: r.raw ? C.orange : C.ink, w: w - ix, name: l1 });
-    cy += textH(tx, l1, 13, w - ix);
+    cy += textH(tx, l1, 13, w - ix, true) + 2;
     const t2 = text(tb, r.value, x + ix, cy, { size: 13, color: C.dim, w: w - ix });
     cy += textH(t2, r.value, 13, w - ix) + 10;
   });
@@ -830,18 +842,21 @@ async function buildModes(tb, x, y, w, ctx) {
       const th = cat.getThemeById(id); if (!th) continue;
       activate(th); await new Promise(r => setTimeout(r, 150));
       const bytes = await root.export({ type: 'png', scale: 2 });
+      const sz = pngSize(bytes) || { w: box(root).w * 2, h: box(root).h * 2 };
       const img = await penpot.uploadMediaData(`mode-${th.name}`, bytes, 'image/png');
-      shots.push({ name: (th.group ? th.group + ' / ' : '') + th.name, img });
+      shots.push({ name: (th.group ? th.group + ' / ' : '') + th.name, img, nw: sz.w / 2, nh: sz.h / 2 });
     }
   } finally {
     snap.forEach(s => { const set = cat.getSetById(s.id); if (set && set.active !== s.active) set.active = s.active; });
   }
-  const b = box(root), n = Math.min(2, Math.max(1, shots.length));
-  const cw = (w - (n - 1) * 8) / n, sc = Math.min(1, (cw - 24) / Math.max(1, b.w)), iw = b.w * sc, ih = b.h * sc, chh = ih + 40 + 34;
+  const n = Math.min(2, Math.max(1, shots.length));
+  const cw = (w - (n - 1) * 8) / n, mw = Math.max(1, ...shots.map(s => s.nw)), mh = Math.max(1, ...shots.map(s => s.nh));
+  const sc = Math.min(1, (cw - 24) / mw), chh = mh * sc + 40 + 34;
   shots.forEach((sh, i) => {
     const cx = x + (i % n) * (cw + 8), ry = cy + Math.floor(i / n) * (chh + 8);
+    const iw = sh.nw * sc, ih = sh.nh * sc;
     rect(tb, cx, ry, cw, chh, C.tile2, { radius: 14, name: `panel ${sh.name}` });
-    const r = rect(tb, cx + (cw - iw) / 2, ry + 20, iw, ih, null, { name: `Mode · ${sh.name}` });
+    const r = rect(tb, cx + (cw - iw) / 2, ry + 20 + (mh * sc - ih) / 2, iw, ih, null, { name: `Mode · ${sh.name}` });
     r.fills = [{ fillOpacity: 1, fillImage: sh.img }];
     text(tb, sh.name, cx, ry + chh - 30, { size: 13, color: C.dim, w: cw, align: 'center' });
   });
@@ -856,10 +871,10 @@ async function buildData(tb, x, y, w, ctx) {
   let str = opts.fileFormat === 'json' ? JSON.stringify(data, null, 2) : CORE.toYAML(data);
   const lines = str.split('\n');
   if (lines.length > 600) str = lines.slice(0, 600).join('\n') + '\n…';
-  const est = lines.slice(0, 601).reduce((a, l) => a + Math.max(1, Math.ceil(l.length * MONO_W / (w - 28))) * 18.2, 0);
+  const est = lines.slice(0, 601).reduce((a, l) => a + Math.max(1, Math.ceil(l.length * 13 * 0.62 / (w - 28))) * 13 * 1.45, 0);
   rect(tb, x, cy, w, est + 28, C.tile2, { radius: 14, name: 'code panel' });
-  const tx = text(tb, str, x + 14, cy + 14, { size: 13, color: C.ink, w: w - 28, mono: true, lh: '1.4', name: 'Data' });
-  return cy + textH(tx, str, 13, w - 28) + 28 + 14;
+  const tx = text(tb, str, x + 14, cy + 14, { size: 13, color: C.ink, w: w - 28, mono: true, lh: '1.45', name: 'Data' });
+  return cy + textH(tx, str, 13, w - 28, true) + 28 + 14;
 }
 
 /** Sortie précédente mémorisée sur l'ancre (composant ou jeu de variantes). */
@@ -908,7 +923,7 @@ async function generate(opts) {
   if (S.anatomy !== false) {
     const hs = rb0.w + 110 + 2 * TP > spanW(8) ? 12 : 8;
     tiles.push({ name: t('sec.anatomy'), span: hs, build: buildHero });
-    tiles.push({ name: t('col.element'), span: hs === 12 ? 12 : 4, build: buildElements });
+    tiles.push({ name: t('sec.elements'), span: hs === 12 ? 12 : 4, build: buildElements });
   }
   if (S.props !== false && spec.props.length) tiles.push({ name: t('sec.props'), span: 5, build: buildProps });
   if (S.layout !== false) {
